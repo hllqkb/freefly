@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freefly 自由飞：说一句，Mac 自己去办</title>
+<meta name="description" content="免费、开源、中文界面的 macOS 语音加屏幕助手。它看屏幕、听你说话、替你点击和打字。">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E6FFF'/%3E%3Cpath d='M6 17 26 6l-7 20-3-8z' fill='white'/%3E%3C/svg%3E">
+<style>
+/* Direction: an aeronautical chart. Paper sky, one blue ink, ruled lines, strip labels. */
+:root{
+  --blue:#1E6FFF;            /* primary; the lead may change this one value */
+  --sky:#eef4ff; --paper:#fbfdff; --ink:#0a1a3a; --mute:#566585; --rule:#c9d8f5; --wash:#dfeaff;
+  --amber:#a15c00; --amber-bg:#fff1d6;
+  --display:"Songti SC","STSongti-SC-Black","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif;
+  --body:"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+  --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{--blue:#5b97ff;--sky:#050c1c;--paper:#0a1530;--ink:#e9f0ff;--mute:#93a4c8;--rule:#1b2c55;--wash:#0f2046;--amber:#ffc35c;--amber-bg:#33260a}
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;color:var(--ink);font:17px/1.8 var(--body);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 600px at 85% -10%,color-mix(in srgb,var(--blue) 18%,transparent),transparent 70%),
+    linear-gradient(var(--rule) 1px,transparent 1px) 0 0/100% 56px,
+    var(--sky)}
+a{color:var(--blue);text-underline-offset:4px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+
+/* top strip */
+.strip{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 0;font:600 13px/1 var(--mono);letter-spacing:.08em;color:var(--mute)}
+.mark{display:flex;align-items:center;gap:12px;color:var(--ink);text-decoration:none;font:900 22px/1 var(--display);letter-spacing:0}
+.mark svg{width:30px;height:30px}
+.strip a.out{color:var(--ink);text-decoration:none;border:1.5px solid var(--ink);padding:9px 14px;border-radius:2px}
+.strip a.out:hover{background:var(--ink);color:var(--sky)}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:56px;align-items:end;padding:72px 0 88px}
+.kicker{font:600 13px/1 var(--mono);letter-spacing:.14em;color:var(--blue);margin:0 0 22px}
+h1{font:900 clamp(46px,7.2vw,96px)/1.02 var(--display);letter-spacing:-.03em;margin:0}
+h1 span{display:block;white-space:nowrap}
+h1 .b{color:var(--blue);padding-left:.5em}
+.lead{max-width:27em;margin:34px 0 30px;color:var(--mute);font-size:19px}
+.lead b{color:var(--ink);font-weight:600}
+.cta{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.btn{display:inline-block;text-decoration:none;font-weight:600;padding:15px 26px;border-radius:2px;border:1.5px solid var(--blue);transition:transform .18s,box-shadow .18s}
+.btn.go{background:var(--blue);color:#fff;box-shadow:6px 6px 0 var(--ink)}
+.btn.go:hover{transform:translate(3px,3px);box-shadow:3px 3px 0 var(--ink)}
+.btn.alt{color:var(--blue)}
+.status{margin-top:22px;font-size:14px;color:var(--mute)}
+.tag{font:600 12px/1 var(--mono);color:var(--amber);background:var(--amber-bg);padding:4px 8px;border-radius:2px;white-space:nowrap;vertical-align:2px}
+
+/* demo window */
+.win{background:var(--paper);border:1.5px solid var(--ink);box-shadow:12px 12px 0 var(--blue);transform:rotate(1.2deg)}
+.win header{display:flex;gap:7px;align-items:center;padding:11px 14px;border-bottom:1.5px solid var(--ink);font:600 12px/1 var(--mono);color:var(--mute)}
+.win header i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--ink)}
+.win header span{margin-left:auto}
+.stage{position:relative;aspect-ratio:4/3;overflow:hidden;
+  background:linear-gradient(var(--rule) 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,var(--rule) 1px,transparent 1px) 0 0/28px 28px}
+.stage svg{position:absolute;inset:0;width:100%;height:100%}
+.say{position:absolute;left:18px;bottom:18px;background:var(--ink);color:var(--sky);font-size:15px;padding:8px 14px;border-radius:14px 14px 14px 2px;animation:say 6s infinite}
+.trail{fill:none;stroke:var(--blue);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:420;stroke-dashoffset:420;animation:trail 6s ease-in-out infinite}
+.plane{fill:var(--blue);offset-path:path("M40 250 C 110 60, 230 280, 350 84");offset-rotate:auto;animation:plane 6s ease-in-out infinite}
+.hit{fill:none;stroke:var(--blue);stroke-width:2;transform-origin:350px 84px;animation:hit 6s ease-out infinite}
+.box{fill:var(--paper);stroke:var(--ink);stroke-width:1.5}
+@keyframes say{0%,6%{opacity:0;transform:translateY(8px)}12%,88%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes trail{0%,14%{stroke-dashoffset:420}58%,90%{stroke-dashoffset:0}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes plane{0%,14%{offset-distance:0%}58%,100%{offset-distance:100%}}
+@keyframes hit{0%,56%{opacity:0;transform:scale(.3)}62%{opacity:1}90%,100%{opacity:0;transform:scale(2.6)}}
+.cap{font:12px/1.5 var(--mono);color:var(--mute);padding:9px 14px;border-top:1.5px solid var(--ink)}
+
+/* sections */
+section{padding:76px 0;border-top:1.5px solid var(--ink)}
+.head{display:grid;grid-template-columns:120px 1fr;gap:28px;align-items:baseline;margin-bottom:40px}
+.no{font:600 13px/1 var(--mono);letter-spacing:.14em;color:var(--blue)}
+h2{font:900 clamp(30px,4.6vw,52px)/1.12 var(--display);letter-spacing:-.02em;margin:0}
+.head p{grid-column:2;margin:12px 0 0;color:var(--mute);max-width:34em}
+
+.rows{border-top:1.5px solid var(--ink)}
+.row{display:grid;grid-template-columns:120px minmax(0,1fr) minmax(0,1.5fr);gap:28px;padding:26px 0;border-bottom:1px solid var(--rule);align-items:baseline}
+.row:hover{background:color-mix(in srgb,var(--blue) 6%,transparent)}
+.row .k{font:600 13px/1 var(--mono);color:var(--mute);letter-spacing:.1em}
+.row h3{font:900 26px/1.25 var(--display);margin:0}
+.row p{margin:0;color:var(--mute)}
+
+.phone{display:grid;grid-template-columns:auto 1fr;gap:56px;align-items:center}
+.qr{width:190px;height:190px;padding:14px;background:var(--paper);border:1.5px solid var(--ink);box-shadow:8px 8px 0 var(--blue);display:grid;grid-template-columns:repeat(11,1fr);gap:2px;transform:rotate(-3deg)}
+.qr i{background:var(--ink)}.qr i.o{background:transparent}
+ol{margin:0;padding:0;list-style:none;counter-reset:s}
+ol li{counter-increment:s;padding:12px 0 12px 54px;position:relative;border-bottom:1px solid var(--rule)}
+ol li::before{content:"0" counter(s);position:absolute;left:0;top:16px;font:600 13px/1 var(--mono);color:var(--blue);letter-spacing:.1em}
+.fine{font-size:14px;color:var(--mute);margin-top:16px}
+
+.tbl{overflow-x:auto;border:1.5px solid var(--ink);background:var(--paper)}
+table{border-collapse:collapse;width:100%;min-width:780px;font-size:15px;line-height:1.55}
+th,td{padding:14px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--rule)}
+thead th{font:600 13px/1.3 var(--mono);letter-spacing:.04em;border-bottom:1.5px solid var(--ink)}
+tbody th{font-weight:600;white-space:nowrap;color:var(--mute)}
+.me{background:color-mix(in srgb,var(--blue) 10%,var(--paper));color:var(--ink);font-weight:600}
+thead .me{color:var(--blue)}
+tbody tr:last-child>*{border-bottom:0}
+
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1.5px solid var(--ink);background:var(--paper)}
+.two>div{padding:30px}
+.two>div+div{border-left:1.5px solid var(--ink)}
+.two h3{font:900 24px/1.25 var(--display);margin:0 0 10px}
+.two p{margin:0;color:var(--mute)}
+kbd{font:600 14px/1 var(--mono);border:1.5px solid var(--ink);border-bottom-width:3px;border-radius:4px;padding:3px 8px;background:var(--sky);color:var(--ink)}
+ul.plain{margin:22px 0 0;padding-left:1.2em;color:var(--mute)}
+pre{margin:0;background:var(--ink);color:var(--sky);padding:22px 24px;overflow-x:auto;font:15px/1.75 var(--mono);box-shadow:8px 8px 0 var(--blue)}
+@media (prefers-color-scheme:dark){pre{background:var(--paper);color:var(--ink);border:1.5px solid var(--rule)}}
+footer{border-top:1.5px solid var(--ink);padding:36px 0 64px;font-size:15px;color:var(--mute)}
+footer p{margin:0 0 10px;max-width:46em}
+
+.rise{animation:rise .7s cubic-bezier(.2,.7,.2,1) both}
+.rise:nth-child(2){animation-delay:.08s}.rise:nth-child(3){animation-delay:.16s}.rise:nth-child(4){animation-delay:.24s}.rise:nth-child(5){animation-delay:.32s}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}}
+
+@media (max-width:860px){
+  body{font-size:16px}
+  .hero{grid-template-columns:1fr;gap:44px;padding:40px 0 64px}
+  h1 .b{padding-left:0}
+  .win{transform:none;box-shadow:8px 8px 0 var(--blue)}
+  .head,.row{grid-template-columns:1fr;gap:8px}
+  .head p{grid-column:1}
+  .phone{grid-template-columns:1fr;gap:36px}.qr{margin:0 auto}
+  .two{grid-template-columns:1fr}.two>div+div{border-left:0;border-top:1.5px solid var(--ink)}
+  section{padding:56px 0}
+  .strip .hide{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+  .trail{stroke-dashoffset:0}.plane{offset-distance:100%}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="strip">
+  <a class="mark" href="#top" id="top">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--blue)"/><path d="M6 17 26 6l-7 20-3-8z" fill="#fff"/></svg>
+    Freefly 自由飞
+  </a>
+  <span class="hide">MACOS · MIT · 开发中</span>
+  <a class="out" href="https://github.com/hllqkb/freefly">GITHUB</a>
+</div>
+
+<div class="hero">
+  <div>
+    <p class="kicker rise">开源 · 免费 · 中文界面</p>
+    <h1 class="rise"><span>说一句，</span><span class="b">Mac 自己</span><span>去办。</span></h1>
+    <p class="lead rise">Freefly 自由飞看着你的屏幕，听你说话，<b>替你点击和打字</b>。思路和 OpenAI 的 Skydive 一样，只是不用订阅，界面是简体中文。</p>
+    <div class="cta rise">
+      <a class="btn go" href="#install">从源码安装</a>
+      <a class="btn alt" href="#compare">和 Skydive 比一比</a>
+    </div>
+    <p class="status rise">还在开发中，没有发布版本。页面上标了 <span class="tag">计划中</span> 的功能还没合入。</p>
+  </div>
+  <div class="win rise" role="img" aria-label="示意动画：说一句话，小助手飞到搜索框并点击。真实演示待录制。">
+    <header><i></i><i></i><i></i><span>示意动画</span></header>
+    <div class="stage">
+      <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <rect class="box" x="250" y="68" width="130" height="32" rx="16"/>
+        <path class="trail" d="M40 250 C 110 60, 230 280, 350 84"/>
+        <circle class="hit" cx="350" cy="84" r="12"/>
+        <path class="plane" d="M-10 0 12 -9 5 0 12 9Z" transform="scale(-1,1)"/>
+      </svg>
+      <span class="say">帮我点一下搜索框</span>
+    </div>
+    <div class="cap">这里以后换成真实录屏 GIF</div>
+  </div>
+</div>
+
+<section>
+  <div class="head"><span class="no">01 / 特点</span><h2>四件事</h2></div>
+  <div class="rows">
+    <div class="row"><span class="k">FREE</span><h3>免费，开源</h3><p>MIT 许可证，代码全在 GitHub。软件本身不收钱，也没有遥测。</p></div>
+    <div class="row"><span class="k">中文</span><h3>界面是简体中文</h3><p>菜单、设置、权限引导、报错都是中文。说话快捷键如果和切换输入法撞了，会自动换一个。</p></div>
+    <div class="row"><span class="k">MODEL</span><h3>默认国产免费模型 <span class="tag">计划中</span></h3><p>打开就能选一个免费的国产模型，引导里带申请 key 的步骤。现在已经能接 DeepSeek、OpenAI、Anthropic、Gemini、OpenRouter 和本机 Ollama。</p></div>
+    <div class="row"><span class="k">PHONE</span><h3>手机扫码遥控 <span class="tag">计划中</span></h3><p>手机扫二维码，在浏览器里打开一个网页就能用，不用装 App。</p></div>
+  </div>
+</section>
+
+<section>
+  <div class="head"><span class="no">02 / 手机</span><h2>手机怎么连 <span class="tag">计划中</span></h2><p>做法已经定了，代码还没合入。</p></div>
+  <div class="phone">
+    <div class="qr" id="qr" role="img" aria-label="二维码示意图，不是真的二维码"></div>
+    <div>
+      <ol>
+        <li>手机和 Mac 连同一个 Wi-Fi。</li>
+        <li>在 Freefly 里打开手机遥控，屏幕上出现二维码。</li>
+        <li>手机扫码，在浏览器里打开网页。</li>
+        <li>用手机输入法自带的语音说话，内容传到 Mac。</li>
+      </ol>
+      <p class="fine">只走局域网，没有云端，不用注册账号，靠二维码里的随机配对码认设备。流量是明文 HTTP，只在你信得过的 Wi-Fi 上用。</p>
+    </div>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="head"><span class="no">03 / 对比</span><h2>和同类比一比</h2><p>信息截至 2026-12-17。「未核」是我们没查到确切说法。</p></div>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th class="me">Freefly 自由飞</th><th>OpenAI Skydive</th><th>UI-TARS-desktop</th><th>Freefall</th></tr></thead>
+    <tbody>
+    <tr><th>价格</th><td class="me">免费</td><td>要 ChatGPT Pro 或 Business Premium</td><td>软件免费，模型另算</td><td>软件免费，模型另算</td></tr>
+    <tr><th>开源</th><td class="me">是，MIT</td><td>否</td><td>是，Apache-2.0；仓库已归档</td><td>是，MIT</td></tr>
+    <tr><th>平台</th><td class="me">macOS 14 以上，Apple 芯片</td><td>macOS 26 以上</td><td>macOS、Windows</td><td>macOS；Windows、Linux 预览</td></tr>
+    <tr><th>中文界面</th><td class="me">是</td><td>未核</td><td>未核</td><td>否</td></tr>
+    <tr><th>默认模型</th><td class="me">国产免费模型（计划中）</td><td>OpenAI 自家</td><td>UI-TARS、豆包视觉模型</td><td>自选，默认海外模型</td></tr>
+    <tr><th>语音加屏幕</th><td class="me">是</td><td>是，实时视频流</td><td>未核</td><td>是</td></tr>
+    <tr><th>手机遥控</th><td class="me">扫码，不装 App（计划中）</td><td>官方没提</td><td>没有；云端远程操作 2025-08-20 已停</td><td>没有</td></tr>
+    <tr><th>发送、删除、付款前确认</th><td class="me">默认开</td><td>有，发消息和永久删除前</td><td>未核</td><td>默认开</td></tr>
+    </tbody>
+  </table></div>
+  <p class="fine">照实说：Skydive 用的是实时视频流和 OpenAI 自家模型，我们没有和它做过速度、成功率的对比测试。Freefly 好不好用，很大程度取决于你选的模型。</p>
+  <p class="fine">来源：Skydive 的<a href="https://openai.com/index/meet-skydive/">官方公告</a>（2026-12-14）和<a href="https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac">帮助页</a>；UI-TARS-desktop 的<a href="https://github.com/bytedance/UI-TARS-desktop">仓库</a>和<a href="https://github.com/bytedance/UI-TARS-desktop/blob/main/docs/quick-start.md">快速上手</a>；Freefall 的<a href="https://github.com/walidboulanouar/freefall">仓库</a>。</p>
+</section>
+
+<section>
+  <div class="head"><span class="no">04 / 安全</span><h2>先把刹车装好</h2><p>让 AI 动你的电脑，最要紧的是你随时能让它停。</p></div>
+  <div class="two">
+    <div><h3>随时能停</h3><p>1 秒内连按两下 <kbd>Esc</kbd>，所有动作立刻停。</p></div>
+    <div><h3>要紧的动作先问你</h3><p>发送消息或邮件、删除、付款、输入密码之前，默认先弹确认，倒计时内不点同意就不执行。</p></div>
+  </div>
+  <ul class="plain">
+    <li>密码框里的内容不读也不传。</li>
+    <li>屏幕截图会发给你选的模型服务商。不想让截图出电脑，就选本机模型。</li>
+    <li>第一次运行时会写明发什么、发给谁。</li>
+  </ul>
+</section>
+
+<section id="install">
+  <div class="head"><span class="no">05 / 安装</span><h2>装起来</h2><p>需要 macOS 14 或更新，Apple 芯片。现在只能从源码装，安装包 <span class="tag">计划中</span>。</p></div>
+  <pre>xcode-select --install
+git clone https://github.com/hllqkb/freefly &amp;&amp; cd freefly
+make app
+open app/build/Freefly.app</pre>
+  <p class="fine">第一次打开要给屏幕录制、辅助功能、麦克风三个权限，在「系统设置 &gt; 隐私与安全性」里打开 Freefly 这一项。</p>
+</section>
+
+<footer>
+  <p><b>致谢。</b>Freefly 基于两个 MIT 开源项目修改而来：<a href="https://github.com/walidboulanouar/freefall">Freefall</a>（github.com/walidboulanouar/freefall，MIT）提供语音加屏幕操作电脑的核心，<a href="https://github.com/diegoyleowu/VoiceBridge">VoiceBridge</a>（github.com/diegoyleowu/VoiceBridge，MIT）提供手机扫码说话的部分。谢谢两位原作者。</p>
+  <p>MIT 许可证。作者 GitHub：<a href="https://github.com/hllqkb">hllqkb</a>。这个页面没有统计代码，不加载任何外部脚本、字体和图片。</p>
+</footer>
+
+</div>
+<script>
+// Decorative pattern only. It is not a scannable code.
+(function(){var q=document.getElementById('qr'),n=11,s=17;
+function r(){s=(s*9301+49297)%233280;return s/233280}
+function eye(x,y){var a=x<3&&y<3,b=x>n-4&&y<3,c=x<3&&y>n-4;if(!(a||b||c))return 0;
+  var cx=a||c?1:n-2,cy=a||b?1:n-2;return(x===cx&&y===cy)?2:1}
+for(var i=0;i<n*n;i++){var x=i%n,y=(i/n)|0,e=document.createElement('i'),k=eye(x,y);
+  if(k===0&&r()<.48)e.className='o';
+  q.appendChild(e)}})();
+</script>
+</body>
+</html>
