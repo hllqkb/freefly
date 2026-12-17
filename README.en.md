@@ -40,7 +40,7 @@ Products like this already exist: OpenAI's Skydive and ByteDance's Doubao deskto
   <tr>
     <td width="33%" valign="top"><h3>Open source</h3>MIT licensed, all the code is in this repo. The app costs nothing and has no telemetry.</td>
     <td width="33%" valign="top"><h3>No account</h3>No sign-up or login for the app. A hosted model needs only that provider's key; a local model needs nothing.</td>
-    <td width="33%" valign="top"><h3>Any model</h3>Defaults to Zhipu's free vision model. Other providers, a Claude or ChatGPT subscription, or a local model through Ollama also work.</td>
+    <td width="33%" valign="top"><h3>Any model</h3>Defaults to Zhipu's free vision model. Other providers, a ChatGPT subscription, or a local model through Ollama also work.</td>
   </tr>
   <tr>
     <td valign="top"><h3>Speak on the phone</h3>Scan a QR code, open a web page and dictate with your phone keyboard. No app, your own LAN only, no server in between.</td>
@@ -144,7 +144,7 @@ The Mac needs a planner model that can read images. Your options:
 |---|---|
 | Zhipu `glm-4.6v-flash` (default) | A Zhipu key; listed by Zhipu as free |
 | SiliconFlow, Alibaba Bailian, Volcengine Ark | That provider's key; presets included. Free quotas and identity rules are in [docs/cn-models.md](docs/cn-models.md) (in Chinese) |
-| A Claude or ChatGPT subscription | The Claude CLI or Codex CLI already signed in on this Mac; no API key |
+| A ChatGPT subscription | The Codex CLI already signed in on this Mac; no API key. Claude needs an Anthropic API key: Anthropic's terms do not let other apps use a Claude plan |
 | DeepSeek, OpenAI, Anthropic, Gemini, OpenRouter, any OpenAI-compatible endpoint | The matching key |
 | A local model (Ollama) | Nothing; screenshots never leave the Mac |
 

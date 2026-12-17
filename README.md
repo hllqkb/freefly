@@ -40,7 +40,7 @@
   <tr>
     <td width="33%" valign="top"><h3>开源</h3>MIT 许可证，代码全在这个仓库里。软件本身不收钱，没有遥测。</td>
     <td width="33%" valign="top"><h3>不用账号</h3>软件本身不用注册登录。用云端模型只需要那一家的 key，用本机模型什么都不用。</td>
-    <td width="33%" valign="top"><h3>模型自己选</h3>默认用智谱的免费视觉模型。也能接别家、用 Claude 或 ChatGPT 订阅，或者用 Ollama 跑本机模型。</td>
+    <td width="33%" valign="top"><h3>模型自己选</h3>默认用智谱的免费视觉模型。也能接别家、用 ChatGPT 订阅，或者用 Ollama 跑本机模型。</td>
   </tr>
   <tr>
     <td valign="top"><h3>手机上说，Mac 上做</h3>手机扫码打开网页，用手机输入法的语音说话。不装 App，只走你自己的局域网，不经过任何服务器。</td>
@@ -144,7 +144,7 @@ Mac 上需要一个能看图的规划模型。几条路：
 |---|---|
 | 智谱 `glm-4.6v-flash`（默认） | 一个智谱 key，官方标注免费 |
 | 硅基流动、阿里云百炼、火山方舟 | 各家的 key，有预设；免费额度和要不要实名见 [docs/cn-models.md](docs/cn-models.md) |
-| Claude 或 ChatGPT 订阅 | 本机已登录的 Claude CLI 或 Codex CLI，不用 API key |
+| ChatGPT 订阅 | 本机已登录的 Codex CLI，不用 API key。Claude 要用 Anthropic API key：Anthropic 的条款不允许其他 App 走 Claude 订阅 |
 | DeepSeek、OpenAI、Anthropic、Gemini、OpenRouter、OpenAI 兼容接口 | 对应的 key |
 | 本机模型（Ollama） | 什么都不用，截图不出电脑 |
 
