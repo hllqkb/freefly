@@ -713,4 +713,9 @@ def model_space(model: str) -> str:
     name = model.rsplit("/", 1)[-1]
     if re.match(r"(?:qwen3-vl|qwen3\.5|holo-?3(?:\.\d+)?)(?:$|[:-])", name):
         return NORM1000
+    # Zhipu's vision models (glm-4.1v, glm-4.5v, glm-4.6v and their -flash
+    # forms): "normalized by the image width (for x) or height (for y) and
+    # scaled by 1000" (github.com/zai-org/GLM-V README, Grounding).
+    if re.match(r"glm-4\.\d+v(?:$|[:-])", name):
+        return NORM1000
     return NORM1000 if "gemini" in model else PIXELS

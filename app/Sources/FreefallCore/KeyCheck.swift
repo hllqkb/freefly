@@ -57,6 +57,12 @@ public enum KeyCheck {
                          headers: { ["x-goog-api-key": $0] })
         case "OpenRouter": return Route(vendor: "openrouter", base: "https://openrouter.ai/api/v1", path: "/key", headers: bearer)
         case "DeepSeek": return Route(vendor: "deepseek", base: "https://api.deepseek.com", path: "/models", headers: bearer)
+        // Domestic services: GET {base}/models with the key (docs/cn-models.md).
+        case "智谱": return Route(vendor: "zhipu", base: "https://open.bigmodel.cn/api/paas/v4", path: "/models", headers: bearer)
+        case "硅基流动": return Route(vendor: "siliconflow", base: "https://api.siliconflow.cn/v1", path: "/models", headers: bearer)
+        case "阿里云百炼":
+            return Route(vendor: "bailian", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", path: "/models", headers: bearer)
+        case "火山方舟": return Route(vendor: "ark", base: "https://ark.cn-beijing.volces.com/api/v3", path: "/models", headers: bearer)
         default: return nil
         }
     }

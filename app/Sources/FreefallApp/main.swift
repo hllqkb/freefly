@@ -12,8 +12,13 @@ import SwiftUI
 //   FreefallApp --shot popover|onboarding|settings|history [--theme light|dark] [--frame-file PATH]
 //                                     render one window with sample data for screenshots
 //                                     (no brain connection, no microphone, no prompts)
+//   FreefallApp --render-ui DIR [--theme light|dark]
+//                                     every settings tab, the popover and history to PNG, off screen
 //   Freefall --self-test DIR          onboarding to the Demo model and a dry run with the
 //                                     app's own brain, settings isolated (see SelfTest.swift)
+//   Freefall --phone-remote-test DIR [SECONDS]
+//                                     phone remote on, with the Demo model and the app's own
+//                                     brain, settings isolated (see PhoneRemoteSelfTest.swift)
 //   FreefallApp --render-onboarding DIR
 //                                     every onboarding screen to PNG (ImageRenderer, light
 //                                     and dark); needs no visible screen
@@ -45,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         updateItem.action = #selector(UpdateController.menuAction)
         appMenu.addItem(updateItem)
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "退出 Freefall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "退出 Freefly", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
         let editItem = NSMenuItem()
@@ -67,6 +72,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         try? FileManager.default.createDirectory(at: UpdateController.profile, withIntermediateDirectories: true)
         SecureFieldMask.manualStateFile = UpdateController.profile.appendingPathComponent("manual-accessibility.json")
         SecureFieldMask.restoreAfterCrash()
+        // 禁碰应用: the client masks and refuses by the brain's list from the start.
+        GuardrailsModel.shared.refresh()
+        ReceiptsModel.shared.refresh()
         let u = UpdateController(state: state)
         u.changed = { [weak self] in self?.refreshUpdateItem() }
         state.openUpdate = { [weak self, weak u] in
@@ -81,13 +89,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         item.button?.target = self
         item.button?.action = #selector(togglePopover)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        item.button?.setAccessibilityLabel("Freefall")
+        item.button?.setAccessibilityLabel("Freefly")
         statusItem = item
 
         popover.behavior = .transient
         popover.delegate = self
 
         state.overlay.model.visible = state.showBuddy
+        PhoneRemoteServer.shared.attach(state)
+        PhoneNotifier.shared.attach(state, remote: .shared)
         state.overlay.model.followPointer = state.followCursor
         state.overlay.show()
         indicatorObserver = state.$status.combineLatest(state.$live, state.$captureMode, state.$privateApp)
@@ -167,6 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func commandView(on screen: NSScreen) -> PopoverView {
         PopoverView(state: state, openSettings: { [weak self] in self?.show("settings") },
                     openHistory: { [weak self] in self?.show("history") },
+                    openReceipts: { [weak self] in self?.show("receipts") },
                     maximumHeight: CommandBox.maxHeight(visibleFrame: screen.visibleFrame))
     }
 
@@ -243,14 +254,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         host.view.setFrameSize(host.preferredContentSize)  // placed from its real size, as the popover
         let p = NSPanel(contentViewController: host)
         p.styleMask = [.titled, .closable, .fullSizeContentView]
-        p.title = "Freefall"
+        p.title = "Freefly"
         p.titleVisibility = .hidden
         p.titlebarAppearsTransparent = true
         p.level = .floating
         p.hidesOnDeactivate = false
         p.isReleasedWhenClosed = false
         p.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        p.setAccessibilityLabel("Freefall 命令框")
+        p.setAccessibilityLabel("Freefly 命令框")
         p.setFrameOrigin(CommandBox.floatingOrigin(size: p.frame.size, visibleFrame: screen.visibleFrame))
         stopPanelWatch()
         let center = NotificationCenter.default
@@ -339,13 +350,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             b.imagePosition = .imageLeading
             b.title = " " + state.menuBarTitle
             b.toolTip = "\(state.sendingText)。按住 \(state.companion.talk.display) 说话。"
-            b.setAccessibilityLabel("Freefall\(word)。\(state.sendingText)")
+            b.setAccessibilityLabel("Freefly\(word)。\(state.sendingText)")
         } else {
             item.length = NSStatusItem.squareLength
             b.title = ""
             b.imagePosition = .imageOnly
-            b.toolTip = "Freefall：按住 \(state.companion.talk.display) 说话。当前未发送数据。"
-            b.setAccessibilityLabel("Freefall\(word)")
+            b.toolTip = "Freefly：按住 \(state.companion.talk.display) 说话。当前未发送数据。"
+            b.setAccessibilityLabel("Freefly\(word)")
         }
     }
 
@@ -375,7 +386,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             check.isEnabled = u.menuEnabled
             m.addItem(check)
             if let old = u.installer.rollbackVersion {
-                let back = NSMenuItem(title: "回退到 Freefall \(old)…", action: #selector(UpdateController.rollbackAction),
+                let back = NSMenuItem(title: "回退到 Freefly \(old)…", action: #selector(UpdateController.rollbackAction),
                                       keyEquivalent: "")
                 back.target = u
                 m.addItem(back)
@@ -385,7 +396,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let settings = NSMenuItem(title: "设置…", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
         m.addItem(settings)
-        m.addItem(withTitle: "退出 Freefall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        m.addItem(withTitle: "退出 Freefly", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         return m
     }
 
@@ -421,7 +432,7 @@ enum AppWindows {
     static func make(_ name: String, state: AppState, onboardingDone: @escaping () -> Void = {}) -> NSWindow {
         let view: AnyView
         var style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable]
-        var title = "Freefall"
+        var title = "自由飞 Freefly"
         switch name {
         case "onboarding":
             // A first run picks up where it left off (a relaunch for Screen
@@ -440,9 +451,13 @@ enum AppWindows {
             view = AnyView(HistoryView(state: state))
             title = "历史记录"
             style.insert(.fullSizeContentView)
+        case "receipts":
+            view = AnyView(ReceiptsView())
+            title = "运行回执"
+            style.insert(.fullSizeContentView)
         case "disclosure":
             view = AnyView(DisclosureView(state: state, done: onboardingDone))
-            title = "Freefall 共享的内容"
+            title = "Freefly 共享的内容"
         default:
             view = AnyView(PopoverView(state: state).background(.regularMaterial))
         }
@@ -454,7 +469,7 @@ enum AppWindows {
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
         }
-        if name == "settings" || name == "history" {
+        if name == "settings" || name == "history" || name == "receipts" {
             // Quiet chrome like the mock: no visible title, content runs under the bar.
             w.titleVisibility = .hidden
             w.titlebarAppearsTransparent = true
@@ -463,7 +478,7 @@ enum AppWindows {
     }
 }
 
-/// Menu-bar icon: template outline, with an orange dot during tasks or microphone capture.
+/// Menu-bar icon: template outline, with a blue dot during tasks or microphone capture.
 enum StatusIcon {
     static func image(running: Bool) -> NSImage {
         let size = NSSize(width: 18, height: 18)
@@ -480,7 +495,7 @@ enum StatusIcon {
             NSColor.black.setStroke()
             p.stroke()
             if running {
-                NSColor(srgbRed: 1, green: 0.384, blue: 0.2, alpha: 1).setFill()
+                NSColor(srgbRed: 0.118, green: 0.435, blue: 1.0, alpha: 1).setFill()
                 NSBezierPath(ovalIn: NSRect(x: 13, y: 13, width: 4, height: 4)).fill()
             }
             return true
@@ -533,12 +548,26 @@ final class Hotkey {
 
 let argv = CommandLine.arguments
 let app = NSApplication.shared
+// Every test and render mode is headless: nothing on screen, no focus taken.
+// --shot is the one mode that shows a window, and only with --visible.
+let testModes = ["--render-onboarding", "--render-ui", "--self-test", "--phone-remote-test", "--shot"]
+if argv.contains(where: testModes.contains) {
+    Headless.on = true
+    if argv.contains("--shot") && !argv.contains("--visible") {
+        FileHandle.standardError.write(Data("--shot shows a window on screen; pass --visible to allow it, or use --render-ui DIR\n".utf8))
+        exit(2)
+    }
+}
 if let i = argv.firstIndex(of: "--render-onboarding"), i + 1 < argv.count {
     exit(MainActor.assumeIsolated { OnboardingRender.run(to: argv[i + 1]) } ? 0 : 1)
+} else if let i = argv.firstIndex(of: "--render-ui"), i + 1 < argv.count {
+    exit(MainActor.assumeIsolated { UIRender.run(to: argv[i + 1], argv: argv) } ? 0 : 1)
 } else if let i = argv.firstIndex(of: "--shot"), i + 1 < argv.count {
     Shots.run(name: argv[i + 1], argv: argv)
 } else if let i = argv.firstIndex(of: "--self-test"), i + 1 < argv.count {
     SelfTest.run(outDir: argv[i + 1])
+} else if let i = argv.firstIndex(of: "--phone-remote-test"), i + 1 < argv.count {
+    PhoneRemoteSelfTest.run(outDir: argv[i + 1], seconds: i + 2 < argv.count ? Double(argv[i + 2]) ?? 120 : 120)
 } else {
     let delegate = AppDelegate()
     app.delegate = delegate

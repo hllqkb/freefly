@@ -82,7 +82,7 @@ import Testing
     @Test func notInstalledSaysWhatToRun() {
         let b = BrainProcess()
         b.install = BrainLaunch.Install(python: "/nonexistent/python", root: "/nonexistent")
-        b.bundlePath = "/nonexistent/app/build/Freefall.app"
+        b.bundlePath = "/nonexistent/app/build/Freefly.app"
         b.logURL = scratchLog("missing")
         #expect(b.start(host: "127.0.0.1", port: freePort(), providerSpec: "fake:demo", keys: [:])
             == .failed(BrainLaunch.notInstalledMessage))
@@ -92,7 +92,7 @@ import Testing
     @Test func brainThatExitsIsExplained() {
         let b = BrainProcess()
         b.install = BrainLaunch.Install(python: "/usr/bin/false")
-        b.bundlePath = "/nonexistent/app/build/Freefall.app"
+        b.bundlePath = "/nonexistent/app/build/Freefly.app"
         b.logURL = scratchLog("exits")
         b.startTimeout = 5
         guard case .failed(let why) = b.start(host: "127.0.0.1", port: freePort(), providerSpec: "fake:demo", keys: [:]) else {
@@ -158,7 +158,7 @@ import Testing
         let b = BrainProcess()
         b.logURL = scratchLog("taken")
         b.install = BrainLaunch.Install(python: "/nonexistent/python", root: "/nonexistent")
-        b.bundlePath = "/nonexistent/app/build/Freefall.app"
+        b.bundlePath = "/nonexistent/app/build/Freefly.app"
         b.isFreefallBrain = { _, _ in false }
         let port = freePortPair()
         let fd = foreignListener(port: port)
@@ -257,7 +257,7 @@ import Testing
         let pid = try #require(b.process?.processIdentifier)
         // The brain found the key in its environment and says so by name.
         let log = b.logTail()
-        #expect(log.contains("uses OPENROUTER_API_KEY, from Freefall.app (Keychain)"), "log: \(log)")
+        #expect(log.contains("uses OPENROUTER_API_KEY, from Freefly.app (Keychain)"), "log: \(log)")
         // Never in the log, never in ps-visible arguments.
         #expect(!log.contains(Self.syntheticKey))
         let argv = arguments(of: pid)
@@ -357,7 +357,7 @@ import Testing
 
     @Test(.enabled(if: KeychainStoreTests.enabled)) func roundTripOnATestService() {
         let saved = KeychainStore.service
-        KeychainStore.service = "ai.freefall.test.\(UUID().uuidString)"
+        KeychainStore.service = "ai.freefly.test.\(UUID().uuidString)"
         defer { KeychainStore.service = saved }
         let account = "OPENROUTER_API_KEY"
         #expect(!KeychainStore.has(account: account))

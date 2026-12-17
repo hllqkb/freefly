@@ -22,6 +22,7 @@ public final class BrainProcess {
     public private(set) var args: [String] = []
     /// The command of the brain this object started last (nil before the first start).
     public private(set) var lastCommand: BrainLaunch.Command?
+    private var activeProxyPort: UInt16?
     private(set) var keysPrint: Int?
     private var stdinPipe: Pipe?
     /// The owner token of the brain this object started, and where it
@@ -34,7 +35,7 @@ public final class BrainProcess {
     /// Is the program on host:port a Freefall brain? Replaced in tests.
     public var isFreefallBrain: (String, Int) -> Bool = { BrainProcess.probe(host: $0, port: $1) }
     /// How many ports after the brain URL's port are tried when another
-    /// program holds it (8766 to 8775 for the default 8765).
+    /// program holds it (8768 to 8777 for the default 8767).
     public static let fallbackPorts = 10
     public var startTimeout: TimeInterval = 25
     /// Overrides for tests; the app uses the defaults.
@@ -42,11 +43,11 @@ public final class BrainProcess {
     public var bundlePath = Bundle.main.bundlePath
     public var logURL = BrainProcess.defaultLogURL
     public var baseEnvironment = ProcessInfo.processInfo.environment
-    let queue = DispatchQueue(label: "ai.freefall.brain")
+    let queue = DispatchQueue(label: "ai.freefly.brain")
 
     public static var defaultLogURL: URL {
         let dir = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Logs/Freefall")
+            .appendingPathComponent("Logs/Freefly")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("brain.log")
     }
@@ -54,7 +55,7 @@ public final class BrainProcess {
     /// ~/Library/Application Support/Freefall/brain.json, written by `make app`.
     public static var installURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Freefall/brain.json")
+            .appendingPathComponent("Freefly/brain.json")
     }
 
     public static func readInstall() -> BrainLaunch.Install? {
@@ -114,8 +115,8 @@ public final class BrainProcess {
         tokenLock.lock()
         defer { tokenLock.unlock() }
         guard running, let o = owner, o.port != o.requested else { return nil }
-        return "端口 \(o.requested) 已被其他程序占用（并非 Freefall 大脑进程），"
-            + "本次 Freefall 大脑进程改为监听端口 \(o.port)。"
+        return "端口 \(o.requested) 已被其他程序占用（并非 Freefly 大脑进程），"
+            + "本次 Freefly 大脑进程改为监听端口 \(o.port)。"
     }
 
     private func setOwner(_ value: (token: String, host: String, port: Int, requested: Int)?) {
@@ -145,7 +146,7 @@ public final class BrainProcess {
     /// a brain this object starts or already owns. Calls `done` on the main queue.
     /// `arguments`: extra `serve` flags (voice settings); a change restarts our child too.
     public func ensure(brainURL: String, providerSpec: String, arguments: [String] = [],
-                       keys: @escaping () -> [String: String], done: @escaping (Outcome) -> Void) {
+                       localProxyPort: UInt16? = nil, keys: @escaping () -> [String: String], done: @escaping (Outcome) -> Void) {
         guard let ep = BrainLaunch.localEndpoint(brainURL) else {
             DispatchQueue.main.async { done(.alreadyRunning) }  // remote brain: not ours to start
             return
@@ -155,7 +156,8 @@ public final class BrainProcess {
             if running {
                 let k = keys()
                 current = k
-                if spec != providerSpec || args != arguments || keysPrint != BrainLaunch.fingerprint(k) { stopNow() }
+                if spec != providerSpec || args != arguments || activeProxyPort != localProxyPort
+                    || keysPrint != BrainLaunch.fingerprint(k) { stopNow() }
             }
             // The brain URL changed (another port) while our brain runs, maybe
             // on the port it moved to: it is not the brain for this URL, and a
@@ -186,7 +188,7 @@ public final class BrainProcess {
                 port = next
             }
             let outcome = start(host: ep.host, port: port, requested: ep.port, providerSpec: providerSpec,
-                                arguments: arguments, keys: current ?? keys())
+                                arguments: arguments, localProxyPort: localProxyPort, keys: current ?? keys())
             DispatchQueue.main.async { done(outcome) }
         }
     }
@@ -228,7 +230,7 @@ public final class BrainProcess {
     }
 
     func start(host: String, port: Int, requested: Int? = nil, providerSpec: String, arguments: [String] = [],
-               keys: [String: String]) -> Outcome {
+               localProxyPort: UInt16? = nil, keys: [String: String]) -> Outcome {
         let cmd: BrainLaunch.Command
         do {
             cmd = try BrainLaunch.command(
@@ -243,7 +245,8 @@ public final class BrainProcess {
         p.executableURL = URL(fileURLWithPath: cmd.executable)
         p.arguments = cmd.arguments
         let token = BrainLaunch.newOwnerToken()
-        p.environment = BrainLaunch.childEnvironment(base: baseEnvironment, keys: keys, ownerToken: token)
+        let base = BrainLaunch.withLocalProxy(baseEnvironment, port: localProxyPort)
+        p.environment = BrainLaunch.childEnvironment(base: base, keys: keys, ownerToken: token)
         let log = logURL
         // Owner-only log (0600): it never holds keys, but it holds what the brain said.
         // The last run's log moves to brain.1.log first, so a restart after the
@@ -263,6 +266,7 @@ public final class BrainProcess {
         process = p
         setOwner((token, host, port, requested ?? port))
         spec = providerSpec
+        activeProxyPort = localProxyPort
         args = arguments
         keysPrint = BrainLaunch.fingerprint(keys)
         stdinPipe = pipe
@@ -303,6 +307,7 @@ public final class BrainProcess {
         setOwner(nil)
         spec = nil
         args = []
+        activeProxyPort = nil
         keysPrint = nil
     }
 

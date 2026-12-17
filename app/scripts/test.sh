@@ -9,14 +9,18 @@
 # folder, which needs its own rpath. Extra arguments go to swift test
 # (for example: scripts/test.sh --filter ParserTests).
 set -eu
-# Never the real ai.freefall.app Keychain items: a suite that forgets to set
+# Never the real ai.freefly.app Keychain items: a suite that forgets to set
 # KeychainStore.service still reads and writes a throwaway one.
-export FREEFALL_KEYCHAIN_SERVICE="${FREEFALL_KEYCHAIN_SERVICE:-ai.freefall.tests}"
+export FREEFALL_KEYCHAIN_SERVICE="${FREEFALL_KEYCHAIN_SERVICE:-ai.freefly.tests}"
 cd "$(dirname "$0")/.."
 CLT_FW=/Library/Developer/CommandLineTools/Library/Developer/Frameworks
 CLT_LIB=/Library/Developer/CommandLineTools/Library/Developer/usr/lib
+# The swift-testing macros (@Test, #expect): without this path the compiler
+# sometimes reports "plugin for module 'TestingMacros' not found".
+CLT_PLUGINS=/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
 if [ -d "$CLT_FW/Testing.framework" ] && ! xcrun --show-sdk-platform-path >/dev/null 2>&1; then
   exec swift test \
+    -Xswiftc -plugin-path -Xswiftc "$CLT_PLUGINS" \
     -Xswiftc -F -Xswiftc "$CLT_FW" \
     -Xlinker -rpath -Xlinker "$CLT_FW" \
     -Xlinker -rpath -Xlinker "$CLT_LIB" \

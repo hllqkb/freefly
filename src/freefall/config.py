@@ -1,6 +1,6 @@
 """Typed configuration from TOML + environment + CLI overrides.
 
-Lookup order (later wins): defaults, ~/.config/freefall/config.toml,
+Lookup order (later wins): defaults, ~/.config/freefly/config.toml,
 ./freefall.toml, environment (FREEFALL_*), CLI flags. The
 working-directory file may not set keys, endpoints or safety settings
 (CWD_CONFIG_UNTRUSTED).
@@ -22,6 +22,73 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+
+@dataclass(frozen=True)
+class CNPreset:
+    """A model service in mainland China that speaks OpenAI Chat Completions:
+    the openai-compatible provider with a base URL, a key variable and default
+    models. Sources, free quotas and dates: docs/cn-models.md."""
+
+    name: str  # as the app shows it
+    key_env: str
+    base_url: str
+    planner: str  # vision model: reads the screenshot
+    key_url: str  # where the user creates a key
+    stt: str = ""  # model for POST {base_url}/audio/transcriptions, "" = none
+    stt_max_s: float = 0.0  # longest audio per request, 0 = no documented cap
+    # Extra request fields, e.g. thinking off: a thinking model delays the
+    # first command and can spend max_tokens before writing one.
+    extra: tuple[tuple[str, Any], ...] = ()
+
+
+CN_PRESETS: dict[str, CNPreset] = {
+    # Free: glm-4.6v-flash (vision) at no charge. Thinking is on by default
+    # for GLM-4.5 and later, so it is turned off.
+    "zhipu": CNPreset(
+        name="智谱",
+        key_env="ZHIPU_API_KEY",
+        base_url="https://open.bigmodel.cn/api/paas/v4",
+        planner="glm-4.6v-flash",
+        key_url="https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
+        stt="glm-asr-2512",
+        stt_max_s=30.0,
+        extra=(("thinking", {"type": "disabled"}),),
+    ),
+    # Free speech-to-text (SenseVoiceSmall); its vision models are paid.
+    "siliconflow": CNPreset(
+        name="硅基流动",
+        key_env="SILICONFLOW_API_KEY",
+        base_url="https://api.siliconflow.cn/v1",
+        planner="Qwen/Qwen3-VL-32B-Instruct",
+        key_url="https://cloud.siliconflow.cn/account/ak",
+        stt="FunAudioLLM/SenseVoiceSmall",
+    ),
+    # New accounts: a free quota per model for 90 days (real name needed).
+    "bailian": CNPreset(
+        name="阿里云百炼",
+        key_env="DASHSCOPE_API_KEY",
+        base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+        planner="qwen3-vl-plus",
+        key_url="https://bailian.console.aliyun.com/?tab=model#/api-key",
+    ),
+    # New accounts: a free quota per model, no real name needed to start.
+    "ark": CNPreset(
+        name="火山方舟",
+        key_env="ARK_API_KEY",
+        base_url="https://ark.cn-beijing.volces.com/api/v3",
+        planner="doubao-seed-2-1-lite-260915",
+        key_url="https://ark.volcengine.com/region:cn-beijing/apikey",
+        extra=(("thinking", {"type": "disabled"}),),
+    ),
+}
+
+
+def cn_safety_check(vendor: str) -> str:
+    """The decider spec on a domestic vendor: its vision model answering in
+    JSON (decide/structured.py). It gets the newest frame, so it must see."""
+    return f"structured:{vendor}:{CN_PRESETS[vendor].planner}"
+
+
 # vendor -> env var names tried in order
 DEFAULT_KEY_ENVS: dict[str, list[str]] = {
     "openai": ["OPENAI_API_KEY"],
@@ -41,6 +108,7 @@ DEFAULT_KEY_ENVS: dict[str, list[str]] = {
     "dashscope": ["DASHSCOPE_API_KEY"],
     # Bearer key of a dexter-server started with DEXTER_SERVER_KEY (optional).
     "dexter": ["FREEFALL_DEXTER_KEY"],
+    **{vendor: [p.key_env] for vendor, p in CN_PRESETS.items()},
 }
 
 DEFAULT_BASE_URLS: dict[str, str] = {
@@ -57,6 +125,7 @@ DEFAULT_BASE_URLS: dict[str, str] = {
     # Local Whisper server for speech-to-text (README: Voice that stays on your Mac). Loopback only:
     # audio/stt.py refuses any other host.
     "whisper-local": "http://127.0.0.1:8178/v1",
+    **{vendor: p.base_url for vendor, p in CN_PRESETS.items()},
 }
 
 FREEFALL_ENVS = {
@@ -71,7 +140,7 @@ FREEFALL_ENVS = {
 MAX_CONFIG_BYTES = 1024 * 1024
 CWD_CONFIG = Path("freefall.toml")
 CONFIG_PATHS = [
-    Path.home() / ".config" / "freefall" / "config.toml",
+    Path.home() / ".config" / "freefly" / "config.toml",
     CWD_CONFIG,
 ]
 # A config file in the working directory can ride along with a cloned repo.
@@ -103,6 +172,9 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         # Where the screen and the voice go: a cloned repo must not pick
         # another company than the one the user chose.
         "provider",
+        # The backup planners get the screen when the first one is out of quota.
+        "fallback",
+        "fallback_cooldown_s",
         "stt",
         "stt_early",
         # Live mode streams screen frames and the microphone to live_provider,
@@ -185,8 +257,20 @@ DRIVE_MAX_TURNS = 10
 
 @dataclass
 class Config:
-    provider: str = "openrouter:anthropic/claude-haiku-5.5"  # model_picks.json best overall
+    # Free and reachable from mainland China without a VPN (docs/cn-models.md).
+    # The safety check and speech-to-text below follow a domestic planner when
+    # their own key is missing (cli.domestic_jobs).
+    provider: str = "zhipu:glm-4.6v-flash"
     decider: str = "openai:gpt-6-luna"
+    # Backup planners, tried in this order when `provider` runs out of quota,
+    # limits the rate or refuses the key (quota.py, docs/quota.md). Not set:
+    # the domestic free services whose key is set (quota.AUTO_FALLBACK).
+    # `fallback = []` turns it off. A backup without its key is left out.
+    fallback: list[str] = field(default_factory=list)
+    # Seconds a planner is left alone after a rate limit before it is tried
+    # again (a longer Retry-After from the service wins). Quota and key
+    # errors use longer fixed times (quota.QUOTA_COOLDOWN_S, AUTH_COOLDOWN_S).
+    fallback_cooldown_s: float = 60.0
     dry_run: bool = True
 
     # capture
@@ -292,7 +376,12 @@ class Config:
     # storage
     runs_dir: str = "runs"
     log_sessions: bool = False  # serve: write one JSONL timing log per app session to runs_dir
-    data_dir: str = str(Path.home() / ".freefall")
+    # Run receipts (receipts.py): how many of the newest are kept in
+    # data_dir/receipts; 0 writes none. receipt_screenshots: keep the first
+    # and last screen frame of each run next to it (on this computer only).
+    receipts_keep: int = 30
+    receipt_screenshots: bool = True
+    data_dir: str = str(Path.home() / ".freefly")
     # Per-app notes (data_dir/app-notes.json, `freefall notes`): sent to the
     # model only for the app they are written for. False: never sent. A
     # client can turn them off per session (session.create `app_notes: false`).
@@ -616,6 +705,11 @@ def load_config(
             f"stt_early must be auto, on or off, not {cfg.stt_early!r} (check FREEFALL_STT_EARLY or the config file)"
         )
     cfg.stt_early = early
+    if not math.isfinite(cfg.fallback_cooldown_s) or cfg.fallback_cooldown_s < 0:
+        raise ConfigError(
+            "fallback_cooldown_s must be 0 or more (check FREEFALL_FALLBACK_COOLDOWN_S or the config file)"
+        )
+    cfg.fallback = [s.strip() for s in cfg.fallback if s.strip() and s.strip().lower() not in ("off", "none")]
     # public #1220: a planner on this computer keeps the safety check and
     # speech-to-text on it too, unless the user named a hosted one.
     from .safety.egress import keep_local

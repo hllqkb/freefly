@@ -4,6 +4,36 @@ extension LocalSpeechModel {
     /// The model onboarding suggests (local_speech.DEFAULT in the brain).
     public static let defaultID = "parakeet:v3"
     public var isDefault: Bool { id == Self.defaultID }
+
+    /// Languages Parakeet and Canary cannot transcribe: Whisper is the suggestion.
+    static let whisperLanguages: Set<String> = ["zh", "ja", "ko", "ar", "hi"]
+    public static let whisperID = "whisper:turbo"
+
+    /// Regions where the user most likely speaks Chinese whatever the Mac's UI language is.
+    static let whisperRegions: Set<String> = ["CN", "TW", "HK"]
+    static let whisperPreferred: Set<String> = ["zh", "ja", "ko"]
+
+    /// The model to suggest. A voice language picked in Settings > Voice
+    /// decides by itself: Whisper for Chinese and the other languages outside
+    /// Parakeet's European set. With "" (detect), Whisper when the Mac's
+    /// region is CN, TW or HK (also as the region of a preferred language,
+    /// "en-CN") or any preferred language is Chinese, Japanese or Korean.
+    public static func recommendedID(language: String, preferred: [String] = Locale.preferredLanguages,
+                                     region: String? = Locale.current.region?.identifier) -> String {
+        func parts(_ tag: String) -> [String] {
+            tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).map(String.init)
+        }
+        if !language.isEmpty {
+            return whisperLanguages.contains(parts(language.lowercased()).first ?? "") ? whisperID : defaultID
+        }
+        if let region, whisperRegions.contains(region.uppercased()) { return whisperID }
+        for tag in preferred {
+            let p = parts(tag)
+            if whisperPreferred.contains(p.first?.lowercased() ?? "") { return whisperID }
+            if p.dropFirst().contains(where: { whisperRegions.contains($0.uppercased()) }) { return whisperID }
+        }
+        return defaultID
+    }
 }
 
 /// The on-device speech model installer as a pure state machine: one model

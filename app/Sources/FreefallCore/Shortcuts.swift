@@ -305,7 +305,7 @@ public enum ShortcutRules {
     /// The same rules against every other Freefall shortcut (talk, stop, open).
     public static func conflict(_ s: Shortcut, others: [Shortcut]) -> Conflict? {
         if s.keyCode != Shortcut.escapeKeyCode, others.contains(s) {
-            return Conflict(message: "Freefall 已使用 \(s.display)。请为每项操作选择不同的快捷键。", blocking: true)
+            return Conflict(message: "Freefly 已使用 \(s.display)。请为每项操作选择不同的快捷键。", blocking: true)
         }
         return conflict(s, other: nil)
     }

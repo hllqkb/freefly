@@ -54,6 +54,7 @@ from ..safety.gate import (
     Verdict,
     leaves_field_at,
 )
+from ..safety import guardrails
 from ..safety.acting import acting
 from ..safety.killswitch import KillSwitch
 from ..tasks import TaskStore
@@ -75,6 +76,9 @@ LET_GO_TIMEOUT_S = 3.0
 ANSWER_KEY = "user key_down"
 ANSWER_GRACE_S = 0.1
 RETURN_KEYCODES = frozenset({0x0D}) if sys.platform == "win32" else frozenset({36, 76})
+# Bare keys that page or jump through a scrollable view: on their own they
+# should move the screen, so a missing reaction is worth reporting (#1663).
+PAGING_KEYS = frozenset({"pageup", "pagedown", "home", "end"})
 # The sink saw a stop after its last await before posting the line: the
 # line was never sent (server/dispatch.py WireSink.execute).
 STOPPED_BEFORE_SEND = "stopped_before_send"
@@ -371,6 +375,10 @@ class Brain:
     # at the previous app. The server's brain stops or recovers on each line
     # in its own _dispatch.
     stops_on_refused_line = True
+    # Set when a blocked or draft-only app refused a line (safety/guardrails.py).
+    _guard_stop: Verdict | None = None
+    _guard_typed = False
+    guard_outcome: tuple[str, str] | None = None
 
     def __init__(
         self,
@@ -482,11 +490,14 @@ class Brain:
         self._last_dispatch_client_t: float | None = None  # the client's own clock (ack `at`)
         self._last_posted_client_t: float | None = None  # same, for _last_mutating_cmd only
         self._last_mutating_cmd: Command | None = None
+        self._held_at_mutation: frozenset[str] = frozenset()  # keys held down when that command ran
         self._changes_at_mutation: int | None = None  # the ring's change count before that command
         self._seq_at_mutation: int | None = None  # the ring's newest frame seq before that command
         self._watchers: list[asyncio.Task] = []  # app-response clocks, outlive their turn
         self._hold: asyncio.Event | None = None  # set = the next turn's commands may run
         self._turn_mutated = False
+        self._ever_mutated = False
+        self._answered = False
         self._model_failed = False  # the last turn ended because the model call failed
         self._turn_commands = 0  # command lines of the current turn handed to the dispatcher
         self._blip_sleep = asyncio.sleep  # the wait before planning a turn again after a model blip; tests replace it
@@ -1392,6 +1403,14 @@ class Brain:
         else:
             verdict = await self._finalize(cmd, await assessment)
         timing.extra["verdict"] = verdict.action
+        if verdict.reason.endswith("(confirmed by user)"):
+            timing.extra["confirmed"] = True
+        if app_name := self.notes_app():
+            timing.extra["app"] = app_name[:80]  # for the run receipt
+        if verdict.guard:
+            timing.extra["guard"] = verdict.guard
+            if verdict.action == "deny" and self._guard_stop is None:
+                self._guard_stop = verdict  # a blocked or draft-only app: _guard_result words the ending
         if verdict.fast:
             timing.extra["risk_backend"] = verdict.backend
         if verdict.risk is not None:
@@ -1483,7 +1502,9 @@ class Brain:
             self._last_dispatch_t = timing.dispatched_t
             self._last_dispatch_client_t = res.posted_client_t
             if res.error is None:
+                self._ever_mutated = True
                 self._last_mutating_cmd, self._changes_at_mutation = cmd, changes0
+                self._held_at_mutation = frozenset(self.gate.held_keys())
                 self._seq_at_mutation = seq0
                 self._last_posted_client_t = res.posted_client_t
         if res.error is None:
@@ -1500,12 +1521,19 @@ class Brain:
         self._report(cmd, res.events, verdict, timing)
         if cmd.verb == "note" and res.error is None:
             self.tasks.note_for(note_task_id, cmd.args["text"])
+        if cmd.verb in ("answer", "el_answer") and res.error is None:
+            self._answered = True
         if cmd.verb == "open" and res.error is None:
             # A URL names a resource, not the browser or mail app that handles it.
             if SCHEME.match(cmd.args["text"].strip()):
                 self._opened = None
             else:
                 self._opened = res.opened_app or cmd.args["text"]
+        if res.error is None and cmd.verb in ("type", "el_type"):
+            self._guard_typed = True
+        if res.error and self._guard_stop is None and (kind := guardrails.client_refusal(res.error)):
+            # The client refused it at the app itself (its own copy of the lists).
+            self._guard_stop = Verdict("deny", res.error, guard=kind)
         if res.error:
             timing.extra["error"] = res.error
             self._not_run(cmd)
@@ -1726,6 +1754,9 @@ class Brain:
         frames = self.ring.latest(self.cfg.frames_per_turn)
         frame = frames[-1]
         self.draw_budget.new_turn()
+        # A fallback planner (quota.FallbackProvider) may have moved to another
+        # model since the last turn: this turn's prompt and parser use its space.
+        self.space = coordinate_space(self.provider, self.cfg.coordinate_space)
         # The element table read for this frame (the client sends it just
         # after the frame); none when the client sends no tables or its newest
         # one is for another frame size.
@@ -2013,6 +2044,15 @@ class Brain:
         no pointing or inspecting, no done."""
         return "say" in self._turn_verbs and self._turn_verbs <= {"say", "note", "task"}
 
+    def _answered_only(self) -> bool:
+        """This run never acted on screen, and this turn wrote an answer card
+        and finished with done (prompt.py: answer "...", then done)."""
+        return (
+            not self._ever_mutated
+            and self._answered
+            and self._turn_verbs <= {"answer", "el_answer", "say", "note", "task", "done"}
+        )
+
     def _repeats(self, cmd: Command) -> bool:
         """Record an action line; True when it should not run: the last two
         turns ran these same actions and this turn is starting a third copy."""
@@ -2141,9 +2181,9 @@ class Brain:
 
     async def _settle(self) -> bool:
         """Wait (bounded) until the screen shows a reaction to our last action.
-        True when a click or a Return since the last settle changed nothing on
-        screen (public #624): the model is told, and a done written after it
-        is not taken as done.
+        True when a click, Return, paging key or scroll since the last settle
+        changed nothing on screen (public #624, public #1663): the model is
+        told, and a done written after it is not taken as done.
 
         A client's frame can reach the brain before the action's
         acknowledgement; when the client says when it posted the input and
@@ -2169,11 +2209,30 @@ class Brain:
                         f"No visible screen change after {cmd.as_written}. "
                         "Verify the target position or try a different control."
                     )
+                elif (
+                    cmd.verb == "press"
+                    and not self._held_at_mutation
+                    and len(cmd.args.get("keys", [])) == 1
+                    and cmd.args["keys"][0] in PAGING_KEYS
+                ):
+                    no_change = True
+                    self.feedback.append(
+                        f"No visible screen change after {cmd.as_written}. "
+                        "The scrollable area may not have keyboard focus or may already be at the boundary; "
+                        "try scrolling, focusing the pane first, or stop and tell the user."
+                    )
+                elif cmd.verb == "scroll":
+                    no_change = True
+                    self.feedback.append(
+                        f"No visible screen change after {cmd.as_written}. "
+                        "The view may already be at the boundary or the pointer may not be over the scrollable area."
+                    )
             self._last_mutating_cmd = None
+            self._held_at_mutation = frozenset()
         return no_change
 
     def _moved_since_mutation(self, client_t: float | None) -> bool:
-        """The ring counted a changed frame since the last click or Return.
+        """The ring counted a changed frame since the last mutating action.
         Counted, not timed: a coarse clock (Windows) can stamp the frame that
         shows the change with the input's own time, and a client's frame can
         arrive before the input's acknowledgement.
@@ -2304,7 +2363,7 @@ class Brain:
         A run that acts holds the acting lock (safety/acting.py) throughout."""
         with self.acting():
             try:
-                return await self._run(task)
+                return self._guard_result(await self._run(task))
             except BaseException:
                 for w in self._watchers:
                     w.cancel()
@@ -2314,6 +2373,31 @@ class Brain:
                 if released:
                     self.print(f"released held input: {' '.join(e.describe() for e in released)}")
                 raise
+
+    def _blocked_in_front(self):
+        """The blocked-list entry of the app that takes input now, or None."""
+        guard = getattr(self.gate, "guard", None)
+        if guard is None or self.cfg.guide:
+            return None
+        return guard.blocked_rule(self.gate.guard_refs())
+
+    def _guard_result(self, result: RunResult) -> RunResult:
+        """A run a blocked or draft-only app stopped ends in plain words: a
+        draft left for the user is a finished task ("已写好，等你按发送"),
+        a blocked app is a stop that says why."""
+        v = self._guard_stop
+        if v is None or result.status != "stopped":
+            return result
+        name = getattr(v.guard_rule, "name", "") or v.reason.partition(":")[2].strip()[:80]
+        if v.guard == guardrails.DRAFT:
+            result.status = "done"
+            result.summary = guardrails.draft_message(name, self._guard_typed)
+        elif v.guard == guardrails.BLOCKED:
+            result.summary = guardrails.blocked_message(name)
+        else:
+            return result
+        self.guard_outcome = (v.guard, result.summary)
+        return result
 
     def acting(self):
         """The acting lock when this brain posts real input (not Dry-run or
@@ -2359,6 +2443,16 @@ class Brain:
                     await asyncio.sleep(0.1)
                 self.interrupted.clear()
                 self.feedback.append("The user interrupted; re-check the screen before acting.")
+            if (rule := self._blocked_in_front()) is not None:
+                # No turn while a blocked app takes input: its screen is not
+                # sent to the model and nothing is done in it.
+                self._guard_stop = Verdict(
+                    "deny", f"{guardrails.BLOCKED_REASON}: {rule.name}", guard=guardrails.BLOCKED, guard_rule=rule
+                )
+                self.print(f"stopped: {rule.name} is a blocked app")
+                self._log("blocked_app", app=rule.name)
+                result.status, result.summary = "stopped", self._guard_stop.reason
+                break
             if (why := await self._wait_frames()) is not None:
                 result.status, result.error = "error", f"the app stopped sending the screen: {why}"
                 self.print(f"stopped: {result.error}")
@@ -2378,6 +2472,7 @@ class Brain:
                 self._hold = asyncio.Event()
                 early = asyncio.create_task(self._early_done())
             self._turn_mutated = False
+            self._answered = False
             self._inspected = self._showed = self._refused_turn = False
             self._turn_strokes = self._stroke_points = 0
             self._stroke_capped = False
@@ -2481,6 +2576,11 @@ class Brain:
                 break
             if self._done_summary is not None:
                 summary = self._done_summary
+                if self._answered_only():
+                    # Written answer with no screen actions: nothing in the app
+                    # changed, so there is nothing for step_done to verify.
+                    result.status, result.summary = "done", summary
+                    break
                 acted = self._last_mutating_cmd is not None
                 if (self.cfg.verify_done or acted) and await self._settle():
                     # The done turn's own action changed nothing on screen

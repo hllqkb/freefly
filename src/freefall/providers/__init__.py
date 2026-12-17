@@ -6,7 +6,7 @@ import importlib
 import inspect
 from typing import Any
 
-from ..config import Config, ConfigError, split_spec
+from ..config import CN_PRESETS, Config, ConfigError, split_spec
 from .base import Frame, Message, Provider, ProviderError, StreamTiming, ToolSpec
 
 __all__ = ["get_provider", "VENDORS", "Provider", "Message", "Frame", "ToolSpec", "StreamTiming", "ProviderError"]
@@ -35,6 +35,8 @@ VENDORS: dict[str, str] = {
     "claude-cli": "claude_cli",
     "claude-code": "claude_cli",
     "fake": "fake",
+    # Domestic services (config.CN_PRESETS): zhipu:<model>, siliconflow:<model>, ...
+    **dict.fromkeys(CN_PRESETS, "openai_compatible"),
 }
 
 

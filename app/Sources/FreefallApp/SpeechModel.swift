@@ -74,8 +74,11 @@ final class SpeechModels: ObservableObject {
 
     /// Runs the tool off the main thread; `line` and `end` come on it, and
     /// not at all once cancelled.
+    /// Off for `--render-ui`: no brain command runs while drawing screenshots.
+    static var enabled = true
+
     private func run(_ action: [String], line: @escaping (String) -> Void, end: @escaping (Bool) -> Void) {
-        guard process == nil else { return }
+        guard Self.enabled, process == nil else { return }
         guard let cmd = try? tool(["speech-model"] + action) else {
             available = false
             return end(false)
@@ -132,12 +135,12 @@ struct SpeechRecognitionSection: View {
         Section(header: FormHeader("本机模型")) {
             if models.available {
                 if models.needsRuntime {
-                    Text("当前大脑进程不含本机语音识别组件，Freefall.dmg 已包含。如果使用 Python 3.12 或 3.13 从源码安装，请在 Freefall 文件夹中运行 make app。")
+                    Text("当前大脑进程不含本机语音识别组件，Freefly.dmg 已包含。如果使用 Python 3.12 或 3.13 从源码安装，请在 Freefly 文件夹中运行 make app。")
                         .font(T.callout).foregroundStyle(P.ink2)
                 }
                 ForEach(LocalSpeechModel.all) { row($0) }
             } else {
-                Text("本机语音识别需要 Python 3.12 或 3.13。请安装 Python 3.13，删除 Freefall 文件夹中的 .venv，再运行 make app。")
+                Text("本机语音识别需要 Python 3.12 或 3.13。请安装 Python 3.13，删除 Freefly 文件夹中的 .venv，再运行 make app。")
                     .font(T.callout).foregroundStyle(P.ink2)
             }
         }
@@ -167,7 +170,8 @@ struct SpeechRecognitionSection: View {
                     .disabled(models.working != nil)
                 }
             }
-            Text(m.note).font(T.callout).foregroundStyle(P.ink2)
+            Text((m.id == LocalSpeechModel.recommendedID(language: state.voiceLanguage) ? "推荐。" : "") + m.note)
+                .font(T.callout).foregroundStyle(P.ink2)
             if case .failed(let why) = models.state(m.id) { Text(why).font(T.callout).foregroundStyle(.red) }
             if let why = models.removalErrors[m.id] { Text(why).font(T.callout).foregroundStyle(.red) }
         }

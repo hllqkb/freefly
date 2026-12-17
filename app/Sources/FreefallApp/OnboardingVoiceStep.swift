@@ -65,7 +65,7 @@ extension OnboardingView {
                 Text("本机语音识别需要大脑进程使用 Python 3.12 或 3.13。可以使用云端识别，或稍后在“设置”>“语音”中配置。")
                     .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
             } else if speech.needsRuntime {
-                Text("当前大脑进程不含本机语音识别组件，Freefall.dmg 已包含。你也可以使用云端识别。")
+                Text("当前大脑进程不含本机语音识别组件，Freefly.dmg 已包含。你也可以使用云端识别。")
                     .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 0) {
@@ -99,7 +99,7 @@ extension OnboardingView {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(m.name).font(.system(.body, weight: .semibold)).foregroundStyle(OB.ink)
-                    Text(m.isDefault ? "推荐 · \(m.size)" : m.size).font(.callout).foregroundStyle(OB.ink2)
+                    Text(m.id == LocalSpeechModel.recommendedID(language: state.voiceLanguage) ? "推荐 · \(m.size)" : m.size).font(.callout).foregroundStyle(OB.ink2)
                 }
                 if case .downloading(let p) = s {
                     HStack(spacing: 8) {
@@ -109,7 +109,7 @@ extension OnboardingView {
                 } else if case .failed(let why) = s {
                     Text(why).font(.callout).foregroundStyle(OB.ink).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text(m.note).font(.callout).foregroundStyle(OB.ink2).lineLimit(1)
+                    Text(m.note).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .accessibilityElement(children: .combine)

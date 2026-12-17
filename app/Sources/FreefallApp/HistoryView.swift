@@ -8,6 +8,8 @@ struct HistoryView: View {
     @ObservedObject var state: AppState
     @ViewState var selection: String?
     @ViewState var query = ""
+    /// The task whose routine was just saved (the button says so).
+    @ViewState var savedRoutine: String?
 
     var filtered: [TaskRecord] {
         Self.filter(state.tasks, matching: query)
@@ -106,6 +108,14 @@ struct HistoryView: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(log, forType: .string)
                     }.buttonStyle(SecondaryButton())
+                    if t.routine != nil {
+                        Button(savedRoutine == t.id ? "已存为例行任务" : "存为例行任务") {
+                            if state.saveRoutine(from: t) != nil { savedRoutine = t.id }
+                        }
+                        .buttonStyle(SecondaryButton())
+                        .disabled(savedRoutine == t.id)
+                        .help("存下这次做成的步骤。之后可以在“设置 > 定时任务”里让它到点自己再做一遍。")
+                    }
                 }
             }
             .padding(20)

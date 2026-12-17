@@ -63,7 +63,7 @@ public enum DiagnosticReport {
     }
 
     /// What the user is told before copying.
-    public static let contents = "复制 Freefall 和 macOS 版本、运行模式、模型名称、已开启的权限、"
+    public static let contents = "复制 Freefly 和 macOS 版本、运行模式、模型名称、已开启的权限、"
         + "密钥是否已保存、上次任务的状态以及大脑进程日志中的错误行，方便在 GitHub 提交问题。"
         + "报告不含密钥、请求文字或屏幕内容。"
 
@@ -76,7 +76,7 @@ public enum DiagnosticReport {
     public static func text(_ f: Facts, logs: [(name: String, text: String)], secrets: [String],
                             home: String = NSHomeDirectory()) -> String {
         func clean(_ s: String) -> String { scrub(s, secrets: secrets, home: home) }
-        var out = ["Freefall 诊断报告（不含密钥、请求文字或屏幕内容）", ""]
+        var out = ["Freefly 诊断报告（不含密钥、请求文字或屏幕内容）", ""]
         out.append("App 版本：\(f.appVersion)")
         out.append("macOS：\(f.macOS)")
         out.append("Mac：\(f.macModel)")

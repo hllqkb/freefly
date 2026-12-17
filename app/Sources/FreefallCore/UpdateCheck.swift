@@ -94,12 +94,12 @@ public enum UpdateCheck {
         }
         let releases = raw.releases_url.flatMap(URL.init(string:))
         switch raw.status {
-        case "up_to_date": return .upToDate("Freefall 已是最新版本。")
+        case "up_to_date": return .upToDate("Freefly 已是最新版本。")
         case "no_key": return .noKey("此版本缺少更新验证密钥，请从发布页面下载新版本。", releasesURL: releases)
         case "no_build":
             let version = raw.version.map { " " + $0 } ?? ""
             let platform = raw.platform.map { "（" + $0 + "）" } ?? ""
-            return .noBuild("Freefall\(version) 没有适用于这台 Mac\(platform) 的版本。")
+            return .noBuild("Freefly\(version) 没有适用于这台 Mac\(platform) 的版本。")
         case "error": return .failed(raw.error ?? unreadable, releases: releases)
         case "available", "downloaded":
             guard let v = raw.version, let tag = raw.tag, let asset = raw.asset, tag == "v" + v,
@@ -180,7 +180,7 @@ public enum UpdateCheck {
         case waitForTask(String)
     }
 
-    public static let stopTaskFirst = "请先停止当前任务。Freefall 将重新启动以安装更新。"
+    public static let stopTaskFirst = "请先停止当前任务。Freefly 将重新启动以安装更新。"
 
     /// Restarting stops the brain and the session: never while a task runs.
     public static func installGate(taskRunning: Bool) -> InstallGate {

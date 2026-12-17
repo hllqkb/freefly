@@ -63,9 +63,9 @@ import Testing
     }
 
     @Test func theAppLooksInItsResourcesThenInTheRepoItWasBuiltFrom() {
-        let urls = ModelPicks.candidates(resources: URL(fileURLWithPath: "/Applications/Freefall.app/Contents/Resources"),
-                                         bundlePath: "/opt/builds/freefall/app/build/Freefall.app")
-        #expect(urls.map(\.path) == ["/Applications/Freefall.app/Contents/Resources/model_picks.json",
+        let urls = ModelPicks.candidates(resources: URL(fileURLWithPath: "/Applications/Freefly.app/Contents/Resources"),
+                                         bundlePath: "/opt/builds/freefall/app/build/Freefly.app")
+        #expect(urls.map(\.path) == ["/Applications/Freefly.app/Contents/Resources/model_picks.json",
                                      "/opt/builds/freefall/src/freefall/model_picks.json"])
     }
 

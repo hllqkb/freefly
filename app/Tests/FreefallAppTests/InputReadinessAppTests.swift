@@ -19,8 +19,8 @@ private final class CountingMic: MicrophoneStreaming {
 @MainActor
 private func readinessState(_ p: InputReadiness.Permissions, mic: CountingMic = CountingMic())
     -> (AppState, () -> [InputReadiness.Status]) {
-    KeychainStore.service = "ai.freefall.input-readiness-tests"
-    let suite = "ai.freefall.app.input-readiness-tests"
+    KeychainStore.service = "ai.freefly.input-readiness-tests"
+    let suite = "ai.freefly.app.input-readiness-tests"
     let store = UserDefaults(suiteName: suite)!
     store.removePersistentDomain(forName: suite)
     let s = AppState(store: store, mic: mic)
@@ -44,7 +44,7 @@ private func readinessState(_ p: InputReadiness.Permissions, mic: CountingMic = 
     s.ask("open the Downloads folder")
     #expect(s.pendingText.isEmpty)
     #expect(s.answerIsProblem)
-    #expect(s.answer?.contains("尚未为 Freefall 开启屏幕录制") == true)
+    #expect(s.answer?.contains("尚未为 Freefly 开启屏幕录制") == true)
     #expect(s.draft == "open the Downloads folder", "the request can be sent again once it is fixed")
     let status = recorded().last
     #expect(status?.problems == ["screen-recording", "model-key"])
@@ -72,7 +72,7 @@ private func readinessState(_ p: InputReadiness.Permissions, mic: CountingMic = 
     s.session?.noteScreenFrame(at: Date().addingTimeInterval(-60))
     s.ask("scroll down")
     #expect(s.pendingText.isEmpty)
-    #expect(s.answer?.contains("尚未为 Freefall 开启屏幕录制") == true)
+    #expect(s.answer?.contains("尚未为 Freefly 开启屏幕录制") == true)
 }
 
 @MainActor @Test func typedRequestWithoutAccessibilityIsNotSent() {
@@ -88,7 +88,7 @@ private func readinessState(_ p: InputReadiness.Permissions, mic: CountingMic = 
     s.startListening()
     #expect(mic.starts == 0)
     #expect(!s.listening)
-    #expect(s.answer?.contains("尚未为 Freefall 开启麦克风权限") == true)
+    #expect(s.answer?.contains("尚未为 Freefly 开启麦克风权限") == true)
     #expect(recorded().last?.microphone == .denied)
 }
 

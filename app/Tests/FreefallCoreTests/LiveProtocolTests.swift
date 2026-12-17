@@ -49,7 +49,7 @@ import Testing
         #expect(Disclosure.recipients(provider: "Anthropic", liveProvider: "gemini-duplex:gemini-live-duplex-1", openAIKey: false)
             == ["Anthropic", "Google"])
         #expect(BrainLaunch.brainKeyAccounts(provider: "Demo", liveProvider: "gemini-duplex:gemini-live-duplex-1")
-            == ["GEMINI_API_KEY", "OPENAI_API_KEY"])
+            == ["GEMINI_API_KEY", "OPENAI_API_KEY", "SILICONFLOW_API_KEY"])
     }
 
     @Test func readsTheSpeechModelTool() {

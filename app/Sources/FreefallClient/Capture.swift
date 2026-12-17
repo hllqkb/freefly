@@ -132,7 +132,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         if plan == .refuse {
             let why = options.targetApp.map { "target app '\($0)' has no capturable window; not capturing anything else" }
                 ?? "Private mode needs an app to share; not capturing anything"
-            throw NSError(domain: "Freefall", code: 2, userInfo: [NSLocalizedDescriptionKey: why])
+            throw NSError(domain: "Freefly", code: 2, userInfo: [NSLocalizedDescriptionKey: why])
         }
         // With a target app, capture the display that holds its first
         // on-screen window (it may live on a secondary display).
@@ -143,7 +143,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
             displayID = d.displayID
         }
         guard let scDisplay = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
-            throw NSError(domain: "Freefall", code: 1, userInfo: [NSLocalizedDescriptionKey: "no display to capture"])
+            throw NSError(domain: "Freefly", code: 1, userInfo: [NSLocalizedDescriptionKey: "no display to capture"])
         }
         fullDisplay = Displays.geometry(for: scDisplay.displayID)
         display = fullDisplay
@@ -184,7 +184,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         if stopped { stop() }  // stop() raced the asynchronous start
     }
 
-    static let stoppedError = NSError(domain: "Freefall", code: 3, userInfo: [NSLocalizedDescriptionKey: "capture stopped"])
+    static let stoppedError = NSError(domain: "Freefly", code: 3, userInfo: [NSLocalizedDescriptionKey: "capture stopped"])
 
     /// Set once by stop() (or when the bound process goes away); no frame is
     /// emitted afterwards.
@@ -484,7 +484,11 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     func wireMaskLog() {
         SecureFieldMask.shared.onLog = { [weak self] in self?.onLog?($0) }
     }
-    public static let needsAccessibility = "Freefall needs Accessibility access to hide password fields, so no screen is sent until it is allowed in System Settings > Privacy & Security > Accessibility."
+    public static let needsAccessibility = "Freefly needs Accessibility access to hide password fields, so no screen is sent until it is allowed in System Settings > Privacy & Security > Accessibility."
+
+    /// Windows of blocked apps to black out of whole-screen frames
+    /// (BlockedApps). Replaceable in tests.
+    var blockedWindows: () -> [CGRect] = { BlockedApps.shared.windowRects() }
 
     /// The fields to mask, or nil when this frame is held.
     func maskFields(_ scope: SecureFieldMask.Scope) -> [CGRect]? {
@@ -631,7 +635,9 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
             guard boundAlive(id) else { return }
         } else {
             guard let fields = maskFields(.screen(front: Apps.frontmost?.processIdentifier)) else { return }
-            let image = Self.redacted(CIImage(cvPixelBuffer: pb), fields: fields, width: width, height: height, area: area)
+            // Blocked apps (禁碰应用): their windows are black in every frame.
+            let image = Self.redacted(CIImage(cvPixelBuffer: pb), fields: fields + blockedWindows(), width: width,
+                                      height: height, area: area)
             jpeg = Self.jpeg(image, quality: options.jpegQuality, context: ci)
         }
         guard let jpeg, !stopped else { return }

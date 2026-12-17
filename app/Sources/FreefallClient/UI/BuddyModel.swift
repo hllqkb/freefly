@@ -138,7 +138,7 @@ public final class BuddyModel: ObservableObject {
         labelText = text ?? s.word
         if changed {
             lastStateChange = Self.now
-            Announcer.shared.announce("Freefall：\(labelText.isEmpty ? "空闲" : labelText)")
+            Announcer.shared.announce("Freefly：\(labelText.isEmpty ? "空闲" : labelText)")
         }
         errorStart = s == .error ? Self.now : nil
         if s == .done { burstStart = Self.now }
@@ -162,6 +162,7 @@ public final class BuddyModel: ObservableObject {
     public enum ConfirmSource: String, Sendable {
         case click, key
         case accessibility = "accessibility action"
+        case phone  // the paired phone's page (phone remote)
         case program  // Freefall itself: a time-out, a state change, a demo
     }
 
@@ -178,9 +179,9 @@ public final class BuddyModel: ObservableObject {
 
     static func liveInjectedReason() -> String? {
         if let e = (NSApp as NSApplication?)?.currentEvent, InjectedInput.isOurs(e.cgEvent) {
-            return "the event was posted by Freefall"
+            return "the event was posted by Freefly"
         }
-        return InjectedInput.shared.posting ? "Freefall was posting input" : nil
+        return InjectedInput.shared.posting ? "Freefly was posting input" : nil
     }
 
     /// Why this approval does not count, or nil.
@@ -192,7 +193,7 @@ public final class BuddyModel: ObservableObject {
     public func requestConfirm(id: String, summary: String, countdown: Double) {
         confirm = Confirm(id: id, summary: summary, total: max(1, countdown), start: clock())
         set(state: .waiting, text: "等待你确认")
-        Announcer.shared.announce("Freefall 准备在 \(Int(countdown)) 秒后执行：\(summary.lowercased())", high: true)
+        Announcer.shared.announce("Freefly 准备在 \(Int(countdown)) 秒后执行：\(summary.lowercased())", high: true)
     }
 
     /// A "no" always counts. A "yes" counts only from the user: never in the

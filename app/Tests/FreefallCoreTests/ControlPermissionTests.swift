@@ -22,7 +22,7 @@ import Testing
             #expect(ControlPermission.name(version) == "系统与 App 保护覆盖")
             let note = ControlPermission.note(version) ?? ""
             #expect(note.contains("系统与 App 保护覆盖"))
-            #expect(note.contains("只选择允许 Freefall 控制的 App"))
+            #expect(note.contains("只选择允许 Freefly 控制的 App"))
             #expect(note.contains("无需选择“绕过系统保护”"))
         }
     }

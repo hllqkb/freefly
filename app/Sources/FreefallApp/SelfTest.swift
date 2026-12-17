@@ -24,7 +24,7 @@ import SwiftUI
 /// window (rendered from the app's own views, not a screen capture). Exits 0
 /// when the dry run finished.
 enum SelfTest {
-    static let suite = "ai.freefall.app.selftest"
+    static let suite = "ai.freefly.app.selftest"
     static var keep: [AnyObject] = []
     static var started = Date()
     static var result: [String: Any] = [:]
@@ -124,7 +124,8 @@ enum SelfTest {
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
         w.setFrameOrigin(NSPoint(x: -20000, y: -20000))
-        w.orderFrontRegardless()
+        // Never ordered front: macOS can pull an off-screen window back onto the
+        // screen. cacheDisplay draws it without it being shown (as UIRender does).
         keep.append(w)
         return w
     }
@@ -138,7 +139,7 @@ enum SelfTest {
     }
 
     /// A loopback port nobody listens on, so the test starts its own brain
-    /// even when another brain already runs on 8765.
+    /// even when another brain already runs on 8767.
     static func freePort() -> Int {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         defer { close(fd) }

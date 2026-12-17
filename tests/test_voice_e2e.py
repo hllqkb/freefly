@@ -81,7 +81,7 @@ def test_noise_tags_are_not_a_request():
         "STOP!",
         "Stop, stop.",
         "please stop",
-        "Freefall, stop.",
+        "Freefly, stop.",
         "stop it",
         "Cancel.",
         "never mind",

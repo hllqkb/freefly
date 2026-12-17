@@ -11,11 +11,12 @@ import uuid
 from collections import deque
 from contextlib import AsyncExitStack, contextmanager, suppress
 from dataclasses import asdict, replace
+from datetime import datetime
 from io import BytesIO
 
 from PIL import Image
 
-from .. import draw, instant
+from .. import draw, instant, quota
 from ..act.events import sync_held
 from ..app_notes import AppNotes
 from ..audio import local_speech
@@ -33,12 +34,15 @@ from ..clock import SessionClock
 from ..commands import MAX_TYPE_CHARS, quote
 from ..decide import Question, get_decider
 from ..providers import get_provider
+from .. import receipts
 from ..redact import error_text, redact
+from ..safety import guardrails
 from ..safety.acting import AgentActing, LockUnavailable
 from ..safety import egress
 from ..safety.gate import TypedLine
 from ..tasks import TaskStore
 from ..tasks.routines import Recording
+from ..tasks.schedules import due_routines, missed_routines
 from ..elements import ElementStore
 from ..types import Frame
 from .dispatch import DryRunOnly, MissingKey, SessionBrain, WireGate, WireSink, scripted
@@ -323,6 +327,9 @@ class Session:
         # display.
         self.capture_mode = "screen"
         self.confirmations = getattr(cfg, "confirmations", True)
+        # Blocked and draft-only apps (safety/guardrails.py), read again for
+        # each task so a change in Settings applies to the next one.
+        self.guard = guardrails.load(getattr(cfg, "data_dir", ""))
         # True when this session presented the owner token of the app that
         # started the brain (Hub.is_owner, public #958). Only the owner may
         # loosen the brain's own settings; others can only tighten them.
@@ -377,6 +384,24 @@ class Session:
         self.memory = ""
         self.user_tasks = set()  # task ids the user started in the app (origin "user")
         self.routines = {}  # supplied by this client only, never read from another session
+        # Routine schedules (#140) from the same routines.set: validated
+        # against the catalog, held in this session only. The app owns the
+        # files and the notifications; the brain owns the due check (a fake
+        # clock in tests) and starts due runs. `scheduled_last` maps a
+        # routine key to the scheduled moment last started or reported, so
+        # polling cannot start (or report) the same moment twice.
+        self.schedules = ()
+        self.scheduled_last = {}
+        # Freefly: when this session first saw each schedule (wall clock). A
+        # moment that had already passed by then is not "missed": the app was
+        # not running, or the schedule did not exist or was paused. Without
+        # this every app start after 09:10 reports a 09:00 schedule as missed.
+        self.schedule_seen = {}
+        self.scheduled_task = {}  # routine key -> task id of its scheduled run
+        self.unattended = False  # True while a scheduled run owns the turn
+        # Wall clock for schedules; tests replace it with a fixed datetime.
+        self.wall_now = lambda: datetime.now().astimezone()
+        self._ticker = None  # schedules ticker task (#140), started on first schedules.set
         self.displays = {}  # display id -> session.create display info (origin, size in points)
         self.last_scroll = None  # (brain clock, dx, dy) of the last scroll that ran: "again"
         self.request_pointer = None  # {x, y} global points sent with the current request
@@ -493,6 +518,9 @@ class Session:
             # The app names every company these send data to in its disclosure,
             # including for a brain it did not start (public #1250).
             stt=self.cfg.stt,
+            # The backup planners (quota.chain): they get the screen when the
+            # first one is out of quota, so the app names them too.
+            fallback=quota.chain(self.cfg)[1:],
             # Speech-to-text runs on this Mac (whisper-local): the app says
             # "your voice stays on this Mac" only when its brain reports this.
             voice_local=voice_stays_local(self.cfg),
@@ -765,7 +793,7 @@ class Session:
                     self.drop_audio()
                     await self.audio_error(
                         f"Over {MAX_TALK_S} s. Say it in parts.",
-                        f"That push to talk ran past {MAX_TALK_S} s, the most Freefall transcribes at a "
+                        f"That push to talk ran past {MAX_TALK_S} s, the most Freefly transcribes at a "
                         "time. Nothing was sent. Say it in shorter parts, or type it.",
                     )
                     return
@@ -820,6 +848,7 @@ class Session:
                 # The same for the front app's bundle id: a report without
                 # it (another app in front in Private mode) is unknown.
                 self.state.pop("frontmost_bundle", None)
+                self.state.pop("frontmost_title", None)
                 self.state.update(d)
                 self.state_t = time.monotonic()
                 if "drive_consent" in d:
@@ -852,7 +881,22 @@ class Session:
             case "routines.set":
                 if "routines" not in self.capabilities:
                     raise ValueError("routines unavailable")
-                self.routines = routines.catalog(d)
+                catalog = routines.catalog(d)
+                self.schedules = routines.schedules(d, catalog)
+                self.routines = catalog
+                # A schedule for a routine that vanished is dropped with it.
+                keep = set(catalog)
+                self.scheduled_last = {k: v for k, v in self.scheduled_last.items() if k in keep}
+                seen_now = self.wall_now()
+                self.schedule_seen = {s: self.schedule_seen.get(s, seen_now) for s in self.schedules}
+                self._ensure_schedule_ticker()
+            case "schedules.check":
+                # The app's timer nudging the brain (#140): run the same due
+                # check the ticker runs. Empty data; never starts anything
+                # beyond what schedules already allow.
+                if "routines" not in self.capabilities:
+                    raise ValueError("routines unavailable")
+                await self.check_schedules()
             case "memory.set":
                 text = d.get("text")
                 if not isinstance(text, str) or len(text) > MAX_MEMORY_CHARS:
@@ -927,7 +971,12 @@ class Session:
             notes=self.tasks.notes(t.id),
             # "user": typed, spoken or re-activated in the app. The app's
             # memory keeps only these, never a task the model added.
-            origin="user" if t.id in self.user_tasks else "model",
+            # "scheduled": a routine the scheduler found due (#140).
+            origin="scheduled"
+            if t.id in self.scheduled_task.values()
+            else "user"
+            if t.id in self.user_tasks
+            else "model",
         )
 
     def describe_mcp(self, t):
@@ -995,9 +1044,18 @@ class Session:
                 decision = get_decider(decider or cfg.decider, cfg)
             except Exception:
                 decision = None  # no key yet: the gate's offline checker answers
+        if planning:
+            self.guard = guardrails.load(getattr(cfg, "data_dir", ""))
         sink = WireSink(self, scripted=planning and scripted(provider or cfg.provider))
         sync_held(sink.held, self.state.get("held", []))
         guide = self.mode == "guide"
+        # A task on the configured planner gets its backups too (quota.py):
+        # a caller that named a provider gets exactly that one.
+        if model is None and planning and provider is None:
+            model = quota.planner(cfg, build=get_provider)
+            fallback = model if isinstance(model, quota.FallbackProvider) else None
+        else:
+            fallback = None
         b = SessionBrain(
             provider=model or get_provider(provider or cfg.provider, cfg),
             decider=decision,
@@ -1034,15 +1092,20 @@ class Session:
                 draw_visible="draw.visible" in self.capabilities and not self.local,
             ),
         )
+        if fallback is not None:
+            b.decider_spec = decider or cfg.decider
+            fallback.on_switch = lambda old, new, kind: self.model_switched(b, old, new, kind)
         if planning and not self.local and self.mode == "background" and resolve_platform(self.platform) == "macos":
             b.hints.append(BACKGROUND_HINT)
+        if planning and not guide and (hint := self.guard.prompt_hint()):
+            b.hints.append(hint)
         if planning and self.draw_notes:
             b.hints.extend(self.draw_notes)
             self.draw_notes = []
         # ax_focus (app text: a name and dialog text) is for the safety gate
         # only; the planner sees the app through the screenshot and the
         # element table. drive_consent is not the planner's business either.
-        state_hint = {k: v for k, v in self.state.items() if k not in ("ax_focus", "drive_consent")}
+        state_hint = {k: v for k, v in self.state.items() if k not in ("ax_focus", "drive_consent", "frontmost_title")}
         if state_hint:
             b.hints.append("Client state (untrusted): " + json.dumps(state_hint)[:1024])
         if planning and self.memory:
@@ -1097,16 +1160,58 @@ class Session:
             envs = self.cfg.key_envs.get(vendor) or [vendor.upper() + "_API_KEY"]
             raise MissingKey(vendor, envs[0], self.platform)
 
-    async def start(self, text, mode=None, provider=None, decider=None, key=None, user=False):
+    async def model_switched(self, b, old, new, kind):
+        """The planner of task brain `b` moved from spec `old` to `new`
+        (quota.FallbackProvider): say so, and keep the safety check with the
+        planner where the brain paired them."""
+        paired = quota.paired_safety_check(getattr(b, "decider_spec", ""), old, new, self.cfg)
+        if paired is not None:
+            try:
+                b.decider = b.gate.decider = get_decider(paired, self.cfg)
+                b.decider_spec = paired
+            except Exception as exc:
+                paired = None  # the check stays where it was
+                log(f"safety check stays on its model: {type(exc).__name__}")
+        text = quota.notice(old, new, kind)
+        log(f"planner changed: {text}" + (f" (safety check {paired})" if paired else ""))
+        data = {
+            "from": old,
+            "to": new,
+            "from_name": quota.vendor_name(old),
+            "to_name": quota.vendor_name(new),
+            "reason": kind,  # rate | quota | auth | cooldown
+            "text": text,
+        }
+        if paired:
+            data["decider"] = paired
+        if self.current is not None:
+            data["task_id"] = self.current
+        await self.emit("model.switched", **data)
+
+    async def start(
+        self, text, mode=None, provider=None, decider=None, key=None, user=False, scheduled=False, routine_name=None
+    ):
         """user=True only for tasks the user started in the app (typed, spoken,
         re-activated user task): their origin is "user" and the app may
-        remember them. Live delegation, MCP clients and model-added tasks are not."""
+        remember them. Live delegation, MCP clients and model-added tasks are not.
+
+        scheduled=True: the scheduler found this routine due (#140). The run
+        is unattended: confirmations wait and then default to no, Guide is
+        refused, and a first run is forced to Dry-run by the caller."""
         self.idle()
         if not text.strip():
             raise ValueError("empty task")
         self.validate_mode(mode or self.mode)
         routine = None
-        if user and key is None and provider is None:
+        if scheduled:
+            if mode == "guide" or (mode or self.mode) == "guide":
+                raise ValueError("a scheduled routine cannot run in Guide mode")
+            routine = self.routines.get(routine_name) if routine_name else routines.match(self.routines, text)
+            if routine is None:
+                raise ValueError("unknown routine")
+            if not self.private_capture or routine.target != self.target_app:
+                raise ValueError("share the routine's target app to run it on a schedule")
+        elif user and key is None and provider is None:
             routine = routines.match(self.routines, text)
             if routine and (
                 not self.private_capture or routine.target != self.target_app or (mode or self.mode) == "guide"
@@ -1147,6 +1252,11 @@ class Session:
         self.current = t.id
         if not routine and user and self.private_capture and "routines" in self.capabilities and not b.cfg.guide:
             b.recording = Recording(t.title, self.target_app)
+        # Set for every task: a scheduled run the user stopped never reaches
+        # the reset at the end of plan(), and the next task is attended.
+        self.unattended = scheduled
+        if scheduled:
+            self.scheduled_task[routine_name or routines._key(text.removeprefix("run ").strip())] = t.id
         self.job = asyncio.create_task(self.plan(b, t, routine))
         return self.describe(t)
 
@@ -1184,6 +1294,92 @@ class Session:
         if self.frames_held is not None:
             return f"held: the app is not sending the screen ({self.frames_held[0]}); wait until it does"
         return "held: waiting for a fresh frame after the app resumed sending the screen"
+
+    def _awake_unlocked(self) -> bool:
+        """True only on a fresh client.state saying the Mac is awake and
+        unlocked (#140). Absent/stale/false all mean: do not start an
+        unattended run. Local sessions (no client) count as awake: the
+        user is at the terminal that started the brain."""
+        if self.local:
+            return True
+        if self.state.get("awake") is not True:
+            return False
+        return time.monotonic() - self.state_t <= 60.0
+
+    async def _schedule_ticker(self):
+        """Brain-side ticker (#140): check due schedules every 30 s so a
+        client that never sends schedules.check still gets its runs.
+        Started lazily on the first routines.set that carries schedules;
+        cancelled on close."""
+        try:
+            while True:
+                await asyncio.sleep(30.0)
+                if self.schedules and not self.stopping:
+                    with suppress(Exception):
+                        await self.check_schedules()
+        except asyncio.CancelledError:
+            raise
+
+    def _ensure_schedule_ticker(self):
+        if self.schedules and (getattr(self, "_ticker", None) is None or self._ticker.done()):
+            try:
+                self._ticker = asyncio.get_running_loop().create_task(self._schedule_ticker())
+            except RuntimeError:
+                self._ticker = None  # no loop (unit construction): wire checks still work
+
+    async def check_schedules(self, now=None):
+        """Start due scheduled routines; report missed ones once (#140).
+
+        Called by the app's timer (and by tests with a fake wall clock).
+        Returns the routine keys started. Rules from the issue:
+
+        - a new schedule's first run is Dry-run (and shows its plan, like
+          any Dry-run task, for approval);
+        - a run is unattended: confirmations wait briefly, then default
+          to no (WireGate.ask while `self.unattended`);
+        - a moment missed while the Mac was asleep is reported, never
+          run late on its own;
+        - Guide never runs a schedule, and a busy turn defers the run to
+          the next check inside the grace window (then it is missed).
+        """
+        now = now or self.wall_now()
+        started = []
+        for schedule in missed_routines(self.schedules, now, self.scheduled_last):
+            moment = schedule._moment(now.date(), now.tzinfo)
+            self.scheduled_last[schedule.routine] = moment
+            seen = self.schedule_seen.get(schedule)
+            if seen is not None and moment < seen:
+                continue  # passed before this session had the schedule: not news
+            await self.emit(
+                "error",
+                code="schedule_missed",
+                message=f"Scheduled routine “{schedule.routine}” did not run: "
+                f"its {schedule.time_hhmm} run was missed (the Mac may have been asleep). "
+                "Run it from History when ready.",
+            )
+        for schedule in due_routines(self.schedules, now, self.scheduled_last):
+            if self.turn_busy() or not self._awake_unlocked():
+                continue  # inside grace: a later check starts it, or reports it missed
+            moment = schedule._moment(now.date(), now.tzinfo)
+            self.scheduled_last[schedule.routine] = moment
+            mode = "dry-run" if schedule.first_run_dry_run else None
+            try:
+                await self.start(
+                    f"run {schedule.routine}",
+                    mode=mode,
+                    user=False,
+                    scheduled=True,
+                    routine_name=schedule.routine,
+                )
+            except Exception as exc:
+                await self.emit(
+                    "error",
+                    code="schedule_failed",
+                    message=f"Scheduled routine “{schedule.routine}” did not start: {exc}"[:300],
+                )
+                continue
+            started.append(schedule.routine)
+        return started
 
     async def fresh(self, *, allow_held=False):
         while True:
@@ -1228,8 +1424,34 @@ class Session:
             await self.label("Listening")
             await self.publish_tasks()
 
+    def write_receipt(self, b, t, started, first, status, summary):
+        """The run receipt (receipts.py). Never fails the task."""
+        try:
+            keep = getattr(self.cfg, "receipts_keep", receipts.DEFAULT_KEEP)
+            data_dir = getattr(self.cfg, "data_dir", "")
+            if not data_dir or keep <= 0 or b.cfg.guide:
+                return
+            last = self.ring.newest()
+            shots = getattr(self.cfg, "receipt_screenshots", True)
+            receipts.ReceiptStore.in_data_dir(data_dir, keep).write(
+                request=t.title,
+                mode=self.mode,
+                model=str(getattr(b.provider, "name", "") or self.cfg.provider),
+                status=status,
+                summary=summary,
+                timings=b.timings,
+                started=started,
+                start_jpeg=first.jpeg if shots and first is not None else None,
+                end_jpeg=last.jpeg if shots and last is not None else None,
+                guard_outcome=getattr(b, "guard_outcome", None),
+            )
+        except Exception as exc:
+            log(f"receipt not written: {type(exc).__name__}")
+
     async def plan(self, b, t, routine=None):
         candidate = None
+        started, first = datetime.now().astimezone(), self.ring.newest()
+        outcome_status, outcome_text = "error", ""
         try:
             await self.publish_tasks()
             await self.label("Thinking")
@@ -1267,8 +1489,11 @@ class Session:
                 self.remember(t, outcome)
             # "asked": the model put a question to the user (spoken as a say
             # line); the user answers with a new request. Not a failure.
+            outcome_status, outcome_text = result.status, result.summary or result.status
             if result.status in ("done", "asked"):
                 self.tasks.note(result.summary or result.status, t.id)
+                if getattr(b, "guard_outcome", None):
+                    await self.emit("say", text=b.guard_outcome[1])
                 if result.status == "asked":
                     self.asked.add(t.id)
                 if getattr(b, "recording", None) is not None:
@@ -1277,6 +1502,9 @@ class Session:
                 message = failure_message(result)
                 if result.status == "timeout" or timed_out(result.error or ""):
                     message = with_hint(message, slow_local_hint(self.cfg, self.platform))
+                if getattr(b, "guard_outcome", None):
+                    message = b.guard_outcome[1][:300]  # a blocked app: say why, in the user's words
+                outcome_text = message
                 self.tasks.note(failure_note(result, message), t.id)
                 self.stopped.add(t.id)
                 log(f"task {t.id} {result.status}: {message}")
@@ -1287,7 +1515,9 @@ class Session:
             self.tasks.note(message, t.id)
             log(f"task {t.id} timeout: {message}")
             await self.emit("error", code="timeout", message=message)
+            outcome_status, outcome_text = "timeout", message
         except asyncio.CancelledError:
+            self.write_receipt(b, t, started, first, "stopped", "用户停止了任务")
             await self._cancelled_job(t)
             raise
         except AgentActing as exc:
@@ -1296,10 +1526,14 @@ class Session:
             self.tasks.note(str(exc), t.id)
             log(f"task {t.id} refused: {acting_code(exc)}")
             await self.emit("error", code=acting_code(exc), message=str(exc))
+            outcome_text = str(exc)
         except Exception as exc:
             await self.task_crashed(t, exc)
+            outcome_text = f"Task failed: {error_text(exc)}"[:300]
+        self.write_receipt(b, t, started, first, outcome_status, outcome_text)
         self.tasks.done(t.id)
         self.current = None
+        self.unattended = False
         await self.publish_tasks(t.id, candidate)
         await self.label("Listening")
 
@@ -1359,7 +1593,7 @@ class Session:
                     raise instant.InstantError(f"Nothing was done: the app stopped sending the screen ({why}).")
                 frame = self.ring.newest() or await self.ring.wait_first()
                 if frame is None:
-                    raise instant.InstantError("No screen frame yet: Freefall needs Screen Recording to act.")
+                    raise instant.InstantError("No screen frame yet: Freefly needs Screen Recording to act.")
                 lines = instant.plan(intent, frame.width, frame.height, self.pointer_px(frame))
                 await self.publish_tasks()
                 await b.raw(lines)
@@ -1701,6 +1935,10 @@ class Session:
             if self.capture:
                 cleanup.callback(self.capture.stop)
             cleanup.push_async_callback(self.live_stop, notify=False)
+            if getattr(self, "_ticker", None) is not None and not self._ticker.done():
+                self._ticker.cancel()
+                with suppress(asyncio.CancelledError):
+                    await self._ticker
             if self.warming and not self.warming.done():
                 self.warming.cancel()  # a half-started app-server is closed by shared_client
                 with suppress(asyncio.CancelledError):

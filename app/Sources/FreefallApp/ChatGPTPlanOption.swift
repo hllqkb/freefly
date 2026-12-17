@@ -338,7 +338,7 @@ struct ChatGPTSignInControls: View {
             if state.chatgptSignIn.canSignIn {
                 Button("通过 ChatGPT 登录") { state.signInToChatGPT() }
                     .buttonStyle(SecondaryButton())
-                    .help("代你运行 codex login，登录后 Freefall 将切换到你的 ChatGPT 订阅。登录页面由 Codex 打开，登录凭据也由它保管，Freefall 无法读取。")
+                    .help("代你运行 codex login，登录后 Freefly 将切换到你的 ChatGPT 订阅。登录页面由 Codex 打开，登录凭据也由它保管，Freefly 无法读取。")
             }
         }
     }

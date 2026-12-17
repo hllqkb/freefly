@@ -62,7 +62,7 @@ public enum AgentCLI: String, CaseIterable, Sendable {
         switch self {
         case .codex: return "通过 Codex CLI 使用你的 ChatGPT 订阅，无需 API 密钥。"
         case .claude: return "Anthropic 仅允许自家 App 使用 Claude 订阅。请添加 Anthropic API 密钥。"
-        case .antigravity: return "Freefall 暂不支持 Antigravity。你可以使用 Gemini API 密钥。"
+        case .antigravity: return "Freefly 暂不支持 Antigravity。你可以使用 Gemini API 密钥。"
         }
     }
 

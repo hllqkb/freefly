@@ -13,12 +13,14 @@ from ..act.quartz import DryRunBackend
 from ..act.executor import Executor, ExecResult
 from ..brain.loop import NO_ACKNOWLEDGEMENT, STOPPED_BEFORE_SEND, Brain
 from ..clock import ActionTiming
+from ..config import CN_PRESETS
 from ..commands import COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, Command, describe_command, parse_line
 from ..elements import _clean_text
 from ..platforms import resolve_platform
 from ..act.events import sync_held
 from ..act.keys import normalize_key
 from ..redact import redact
+from ..safety.guardrails import AppRef
 from ..safety.gate import MODIFIER_KEYS, SafetyGate, _unside
 from ..tasks.routines import Recording
 
@@ -139,10 +141,27 @@ class WireGate(SafetyGate):
             confirmations=getattr(session, "confirmations", True),
             platform=getattr(session, "platform", None),
             fast_path=cfg.risk_fast_path,
+            guard=getattr(session, "guard", None),
         )
 
         self.held = session.held
         self.line = session.typed_line
+
+    def reported_apps(self):
+        """The apps input may go to: the session's target app, and the app
+        the client reports in front (name, bundle id, window title)."""
+        s = self.s
+        state = s.state
+
+        def text(k):
+            v = state.get(k)
+            return v[:512] if isinstance(v, str) else None
+
+        refs = [AppRef(bundle=text("frontmost_bundle"), name=text("frontmost_app"), title=text("frontmost_title"))]
+        target = getattr(s, "target_app", None)
+        if isinstance(target, str) and target.strip():
+            refs += [AppRef(name=target), AppRef(bundle=target)]
+        return refs
 
     def reported_held(self) -> set[str]:
         """Keys the client says are down (client.state `held`), named as the
@@ -179,14 +198,20 @@ class WireGate(SafetyGate):
             else (verdict.reason if verdict.reason.startswith("the focused element") else "")
         )
         what = f"{cmd.raw} ({target})" if target else describe_command(cmd)
+        # An unattended scheduled run (#140) still asks — the notification
+        # says a confirmation is waiting — but with a short countdown that
+        # defaults to no: nobody is watching, so nothing risky runs on a
+        # timeout. The request timeout matches, so a missed reply is also no.
+        unattended = getattr(s, "unattended", False)
+        countdown = 15 if unattended else 60
         approved = await s.request(
             key,
             "confirm.request",
-            60,
+            countdown,
             confirm_id=key,
             cmd_id=s.cmd_id,
             summary=what + (" (held: " + ", ".join(sorted(self.held)) + ")" if self.held else ""),
-            countdown_s=60,
+            countdown_s=countdown,
         )
         await s.label("Working")
         return approved is True
@@ -225,6 +250,7 @@ VENDOR_NAMES = {
     "deepseek": "DeepSeek",
     "vercel": "Vercel AI Gateway",
     "typesafe": "Typesafe",
+    **{vendor: p.name for vendor, p in CN_PRESETS.items()},
 }
 
 
@@ -245,9 +271,9 @@ class MissingKey(ValueError):
         elif platform == "windows":
             # The Windows client has no settings screen. The brain keeps the
             # user's environment, and setx keeps the key for every later start.
-            super().__init__(f"No key for {name}. Run setx {env} <your key> in a terminal, then start Freefall again.")
+            super().__init__(f"No key for {name}. Run setx {env} <your key> in a terminal, then start Freefly again.")
         elif platform == "linux":
-            super().__init__(f"No key for {name}. Run export {env}=<your key>, then start Freefall from that terminal.")
+            super().__init__(f"No key for {name}. Run export {env}=<your key>, then start Freefly from that terminal.")
         else:
             super().__init__(f"No key for {name}. Add it in Settings > Models, or export {env}=<your key>.")
 

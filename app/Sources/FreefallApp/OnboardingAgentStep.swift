@@ -12,11 +12,16 @@ enum KeyCheckPhase: Equatable {
 /// ChatGPT"), then Configure manually (a key into the login Keychain,
 /// checked before it is saved, or Ollama on this Mac), then the Demo model.
 extension OnboardingView {
-    static let manualProviders: [(value: String, title: String)] = [
-        ("OpenAI", "OpenAI"), ("Anthropic", "Anthropic"), ("Gemini", "Gemini"),
-        ("OpenRouter", "OpenRouter"), ("DeepSeek", "DeepSeek"), ("Local", "Ollama"),
-        ("Claude CLI", "Claude CLI"),
+    /// Reachable from mainland China, with a free model or a free quota.
+    static let domesticProviders: [(value: String, title: String)] = [
+        ("智谱", "智谱（免费）"), ("硅基流动", "硅基流动"), ("阿里云百炼", "阿里云百炼"), ("火山方舟", "火山方舟"),
+        ("DeepSeek", "DeepSeek"),
     ]
+    static let otherProviders: [(value: String, title: String)] = [
+        ("OpenAI", "OpenAI"), ("Anthropic", "Anthropic"), ("Gemini", "Gemini"),
+        ("OpenRouter", "OpenRouter"), ("Local", "Ollama"), ("Claude CLI", "Claude CLI"),
+    ]
+    static let manualProviders: [(value: String, title: String)] = domesticProviders + otherProviders
 
     var chosen: BrainLaunch.Provider { BrainLaunch.provider(named: state.provider) }
     var hasKey: Bool { chosen.keyAccount.map { state.keyIsSaved($0) } ?? true }
@@ -36,9 +41,12 @@ extension OnboardingView {
     /// disclosure (Live off, as it is during setup).
     func dataLine(_ provider: String) -> String {
         let model = provider == state.provider ? state.model : ModelChoice.preselectedModel(provider: provider)
-        let r = Disclosure.recipients(provider: provider, model: model, liveProvider: nil,
+        var r = Disclosure.recipients(provider: provider, model: model, liveProvider: nil,
                                       openAIKey: state.keyIsSaved("OPENAI_API_KEY"),
                                       localBaseURL: state.localBaseURL, voiceLocal: state.voiceStaysLocal)
+        if state.keyIsSaved(BrainLaunch.speechKeyAccount), !r.contains(BrainLaunch.speechKeyCompany) {
+            r.append(BrainLaunch.speechKeyCompany)
+        }
         return r.isEmpty ? "数据仅在本机处理" : "数据将发送给\(Disclosure.list(r))"
     }
 
@@ -55,17 +63,17 @@ extension OnboardingView {
     /// speech to text and the safety check still go to that company.
     static let demoLine = "演示模型在本机运行，只展示预设计划和操作位置。要实际执行任务，请选择其他模型。"
 
-    static let firstLookHint = "这次模拟运行无需模型、密钥或权限。Freefall 会把指令转换成滚动操作，"
+    static let firstLookHint = "这次模拟运行无需模型、密钥或权限。Freefly 会把指令转换成滚动操作，"
         + "并展示结果。屏幕不会滚动，也不会截屏或向本机以外发送任何数据。"
 
     /// What the first look did, in one line; nil before it ran.
     var firstLookLine: String? {
         switch state.firstLookState {
         case .idle: return nil
-        case .running: return state.brainNote ?? "正在本机启动 Freefall"
+        case .running: return state.brainNote ?? "正在本机启动 Freefly"
         case .done:
             let time = state.firstLookMS.map { "（用时 \($0) 毫秒）" } ?? ""
-            return "已完成\(time)：Freefall 无需模型就将“\(AppState.instantDemoText)”转换成了滚动操作。此次为模拟运行，屏幕没有滚动。"
+            return "已完成\(time)：Freefly 无需模型就将“\(AppState.instantDemoText)”转换成了滚动操作。此次为模拟运行，屏幕没有滚动。"
         case .failed(let why): return why
         }
     }
@@ -149,7 +157,7 @@ extension OnboardingView {
                     ChatGPTSignInControls(state: state)
                 }
             }
-            Text("Freefall 只向工具查询登录状态，不会打开登录文件。")
+            Text("Freefly 只向工具查询登录状态，不会打开登录文件。")
                 .font(.caption).foregroundStyle(OB.ink2)
         }
     }
@@ -222,7 +230,9 @@ extension OnboardingView {
                        value: showManual ? "已展开" : "已收起")
             if showManual {
                 VStack(alignment: .leading, spacing: 10) {
-                    OBSegments(label: "服务商", options: Self.manualProviders,
+                    OBSegments(label: "国内服务商", options: Self.domesticProviders,
+                               selection: Binding(get: { state.provider }, set: { pick($0) }))
+                    OBSegments(label: "其他服务商", options: Self.otherProviders,
                                selection: Binding(get: { state.provider }, set: { pick($0) }))
                     if Self.manualProviders.contains(where: { $0.value == state.provider }) {
                         if state.provider == "Local" {

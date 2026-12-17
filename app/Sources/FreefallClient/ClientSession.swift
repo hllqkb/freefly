@@ -100,6 +100,8 @@ public struct SessionEvents {
     public var task: (TaskUpdated) -> Void = { _ in }
     public var clock: (ClockReport) -> Void = { _ in }
     public var say: (String) -> Void = { _ in }
+    /// The task's planner moved to a backup model (docs/quota.md).
+    public var modelSwitched: (ModelSwitched) -> Void = { _ in }
     public var error: (ErrorEvent) -> Void = { _ in }
     public var commandDone: (WireCommand, ExecOutcome) -> Void = { _, _ in }
     public var safety: (SafetyEvent, Bool) -> Void = { _, _ in }  // (event, finished)
@@ -262,6 +264,7 @@ public final class ClientSession {
     /// What this client tells the brain it can do.
     var capabilities: [String] {
         var c = Freefall.capabilities
+        c.append("routines")  // saved routines + schedules (#140); brain advertises support only then
         if overlay != nil {
             c.append("draw")
             if config.drawingsVisible && config.captureMode == .screen && !config.isPrivate { c.append("draw.visible") }
@@ -392,7 +395,7 @@ public final class ClientSession {
         return true
     }
 
-    public static let unverifiedBrain = "Another program is answering on the brain's port and could not prove it is the brain Freefall started. Nothing was sent to it."
+    public static let unverifiedBrain = "Another program is answering on the brain's port and could not prove it is the brain Freefly started. Nothing was sent to it."
 
     /// A capturer for this session. A restart (Private mode retry) continues
     /// the numbering: the brain refuses a frame whose seq is not above the
@@ -449,7 +452,7 @@ public final class ClientSession {
         if !permitted {
             message = "请检查屏幕录制权限"
             diagnostic = "Check Screen Recording permission"
-        } else if cause.domain == "Freefall", cause.code == 2 {
+        } else if cause.domain == "Freefly", cause.code == 2 {
             message = source.options.targetApp == nil ? "请选择要共享的 App" : "请显示共享 App 的窗口"
             diagnostic = source.options.targetApp == nil ? "Choose an app to share" : "Show the shared app's window"
         } else {
@@ -598,6 +601,22 @@ public final class ClientSession {
     }
 
     public func taskAction(_ type: String, id: String) { send(type, ["task_id": id]) }
+
+    /// Replace the brain's routine catalog (+ schedules) (#140). The brain
+    /// validates schedules against the catalog in the same message.
+    public func setRoutines(_ payload: [String: JSONValue]) {
+        send(EventType.routinesSet, payload)
+    }
+
+    /// Nudge the brain to run its due-schedule check now (#140). Empty data.
+    /// Freefly: client.state goes out only on change, and the brain starts a
+    /// scheduled run only on an `awake` report at most 60 s old. A Mac nobody
+    /// is touching sends no change, so report the state again first.
+    public func checkSchedules() {
+        lastState = nil
+        publishState(force: true)
+        send(EventType.schedulesCheck, JSONValue.object([:]))
+    }
 
     /// Planner context from the local memory ("" clears it on the brain).
     public func setMemory(_ text: String) {
@@ -794,6 +813,20 @@ public final class ClientSession {
     /// The frontmost app name the brain may see (it goes into the planner's
     /// context): in Private mode only the target's own name, never another
     /// app's; on the whole screen, whichever app is in front.
+    /// True only while the Mac is awake and the screen is unlocked (#140).
+    /// The brain starts scheduled (unattended) routines only on a fresh
+    /// true report, so this must never guess true: any doubt reads false.
+    /// `CGSSessionScreenIsLocked` via the private session dictionary is
+    /// the standard signal; when it is unavailable, a locked/asleep Mac
+    /// also yields no capturable display, which reads false here too.
+    static func awakeUnlocked() -> Bool {
+        if let d = CGSessionCopyCurrentDictionary() as? [String: Any],
+           let locked = d["CGSSessionScreenIsLocked"] as? Bool {
+            return !locked
+        }
+        return !Displays.all().isEmpty
+    }
+
     static func reportedFrontmost(name: String?, pid: pid_t?, hasTarget: Bool, targetPID: pid_t?) -> String? {
         guard hasTarget else { return name }
         guard let pid, let targetPID, pid == targetPID else { return nil }
@@ -869,7 +902,7 @@ public final class ClientSession {
         let focus = lastFocus
         var s = ClientState(held: executor.held.names, frontmostApp: frontName, pointerX: p.x.rounded(), pointerY: p.y.rounded(),
                             axFocus: focus.map { ($0.role, $0.title) }, focusContext: focus?.context,
-                            focusAfterCmd: lastFocusAfter)
+                            focusAfterCmd: lastFocusAfter, awake: Self.awakeUnlocked())
         // Its bundle id under the same rule, and only while keys go to it:
         // the safety gate lets Return in a text area run only in a short list
         // of editor apps it names.
@@ -877,6 +910,12 @@ public final class ClientSession {
             Self.reportedFrontmost(name: front?.bundleIdentifier, pid: front?.processIdentifier,
                                    hasTarget: config.isPrivate, targetPID: targetPID),
             frontPID: front?.processIdentifier, keysPID: executor.targetPID(at: nil))
+        // A browser's (or WeChat's) front window title, under the same rule
+        // as the bundle id: the brain's blocked and draft-only lists name
+        // sites by it. Never shown to the planner (session.py leaves it out).
+        if s.frontmost_bundle != nil {
+            s.frontmost_title = BlockedApps.shared.frontTitle(pid: front?.processIdentifier, bundle: front?.bundleIdentifier)
+        }
         s.frames_held = framesHeld?.why.rawValue
         s.frames_held_since = framesHeld?.since
         // Only on change, and the pointer only coarsely, to keep traffic low.
@@ -975,6 +1014,11 @@ public final class ClientSession {
             }
         case EventType.clockReport:
             if let c = try? env.payload(ClockReport.self) { events.clock(c) }
+        case EventType.modelSwitched:
+            if let m = try? env.payload(ModelSwitched.self) {
+                events.log("model changed: \(m.from) -> \(m.to) (\(m.reason))")
+                events.modelSwitched(m)
+            }
         case EventType.error:
             if let e = try? env.payload(ErrorEvent.self) {
                 if e.code == "audio", e.speech_fallback == true, config.onDeviceSpeech != nil {

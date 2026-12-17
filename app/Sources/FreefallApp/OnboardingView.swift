@@ -199,7 +199,7 @@ struct OnboardingView: View {
     /// filled; finished ones carry a check (never colour alone).
     var topBar: some View {
         HStack(spacing: 12) {
-            Text("Freefall").font(.system(.title3, weight: .bold)).foregroundStyle(OB.ink)
+            Text("自由飞 Freefly").font(.system(.title3, weight: .bold)).foregroundStyle(OB.ink)
                 .accessibilityHidden(true)
             Spacer()
             HStack(spacing: 2) {
@@ -300,9 +300,9 @@ struct OnboardingView: View {
         case .share: return Copy(title: "哪些数据会发给谁", subtitle: "在你同意前，数据不会离开这台 Mac。")
         case .permissions:
             return grantedCount == 3
-                ? Copy(title: "权限已全部开启", subtitle: "Freefall 已可查看屏幕、听取语音并执行操作，可以继续了。")
-                : Copy(title: "允许 Freefall 查看屏幕、听取语音和执行操作", subtitle: "已允许的项目会自动收起。点按按钮可打开对应的系统设置。")
-        case .voice: return Copy(title: "和 Freefall 说话", subtitle: "选择语音模型，在这台 Mac 上处理语音。回答会显示在屏幕上。")
+                ? Copy(title: "权限已全部开启", subtitle: "Freefly 已可查看屏幕、听取语音并执行操作，可以继续了。")
+                : Copy(title: "允许 Freefly 查看屏幕、听取语音和执行操作", subtitle: "已允许的项目会自动收起。点按按钮可打开对应的系统设置。")
+        case .voice: return Copy(title: "和 Freefly 说话", subtitle: "选择语音模型，在这台 Mac 上处理语音。回答会显示在屏幕上。")
         case .practice: return Copy(title: "试一试", subtitle: "你可以在这里的模拟 App 中练习，不会影响 Mac 上的内容。")
         }
     }
@@ -350,7 +350,7 @@ struct OnboardingView: View {
                 privateAppRow
                 Text(state.sendingText + "。").font(.callout).foregroundStyle(OB.ink2)
             } else {
-                Text(Disclosure.privateModeHint + " 可在这里开启，也可稍后前往“设置”>“隐私”开启。")
+                Text(Disclosure.privateModeHint + " 可在这里开启，也可稍后前往“设置”>“安全与隐私”开启。")
                     .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -408,7 +408,7 @@ struct OnboardingView: View {
             }
         }
         if grantedCount < 3 {
-            Text("想稍后设置？点按“继续”，之后可在“设置”>“隐私”中开启。如果 macOS 要求退出并重新打开，届时会回到这里。")
+            Text("想稍后设置？点按“继续”，之后可在“设置”>“安全与隐私”中开启。如果 macOS 要求退出并重新打开，届时会回到这里。")
                 .font(.callout).foregroundStyle(OB.ink2).padding(.top, 12).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -461,7 +461,7 @@ struct OnboardingView: View {
             .buttonStyle(current ? AnyButtonStyle(OBPrimaryButton()) : AnyButtonStyle(OBSecondaryButton()))
             .disabled(isMic && mic.requesting)
             .obControl(button == "允许" ? "允许\(p.name)" : "打开“\(p.name)”的系统设置",
-                       hint: button == "允许" ? "macOS 会询问一次" : "打开“隐私与安全性”>“\(p.name)”，然后开启 Freefall。")
+                       hint: button == "允许" ? "macOS 会询问一次" : "打开“隐私与安全性”>“\(p.name)”，然后开启 Freefly。")
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 14).fill(current ? OB.cardOn : OB.card))
@@ -470,7 +470,7 @@ struct OnboardingView: View {
 
     var micNote: String? {
         switch mic.status {
-        case .denied: return "请在“隐私与安全性”>“麦克风”中开启 Freefall。"
+        case .denied: return "请在“隐私与安全性”>“麦克风”中开启 Freefly。"
         case .restricted: return "这台 Mac 限制了麦克风访问。"
         default: return nil
         }
@@ -487,7 +487,7 @@ struct OnboardingView: View {
                 .buttonStyle(OBSecondaryButton())
                 .disabled(guide.running)
                 .obControl(guide == .idle ? "看演示" : "再试一次",
-                           hint: "Freefall 会在上图的模拟通讯录中搜索，不会操作你的 Mac。")
+                           hint: "Freefly 会在上图的模拟通讯录中搜索，不会操作你的 Mac。")
                 Text(guide.caption).font(.system(.body, weight: .medium)).foregroundStyle(OB.ink2)
                     .obLabel("练习：\(guide.caption)")
             }
@@ -514,15 +514,15 @@ struct OnboardingView: View {
                 safetyRow(lead: Image(systemName: "hand.raised.fill").font(.system(size: 16, weight: .semibold)).foregroundStyle(OB.ink),
                           text: state.confirmRisky
                             ? "发送、删除、购买、付款和输入密码前会先询问你。"
-                            : "操作前询问已关闭，可在“设置”>“安全”中开启。")
+                            : "操作前询问已关闭，可在“设置”>“安全与隐私”中开启。")
             }
             VStack(spacing: 10) {
-                OBSwitch(title: "登录时打开 Freefall", detail: launchNote,
+                OBSwitch(title: "登录时打开 Freefly", detail: launchNote,
                          isOn: Binding(get: { launchAtLogin }, set: { on in
                              state.loginItem.set(on)
                              launchAtLogin = state.loginItem.isOn
                              launchNote = state.loginItem.note
-                         }), hint: "登录时启动 Freefall")
+                         }), hint: "登录时启动 Freefly")
                 OBSwitch(title: "记住我最近的任务", detail: "记录保存在本机。每次请求会附上一份简短摘要。",
                          isOn: $state.companion.memoryEnabled, hint: "记住你最近的任务和明确表达的偏好")
             }
@@ -547,11 +547,11 @@ struct OnboardingView: View {
     /// Only a shortcut that works on this Mac is offered; a clash is said plainly.
     var openLine: some View {
         let open = state.workingOpenShortcut
-        let fallback = "随时点按菜单栏图标打开 Freefall，也可以从访达重新打开。"
+        let fallback = "随时点按菜单栏图标打开 Freefly，也可以从访达重新打开。"
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 if let open { OBKeycap(text: open.display) }
-                Text(open == nil ? fallback : "可在任意 App 中打开 Freefall，即使菜单栏图标已隐藏。")
+                Text(open == nil ? fallback : "可在任意 App 中打开 Freefly，即使菜单栏图标已隐藏。")
                     .font(.system(.body, weight: .semibold)).foregroundStyle(OB.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -562,7 +562,7 @@ struct OnboardingView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .obLabel((open.map { "按 \($0.words) 可在任意 App 中打开 Freefall，即使菜单栏图标已隐藏。" }
+        .obLabel((open.map { "按 \($0.words) 可在任意 App 中打开 Freefly，即使菜单栏图标已隐藏。" }
                   ?? fallback) + (state.openShortcutNote.map { " " + $0 } ?? ""))
     }
 

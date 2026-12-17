@@ -291,7 +291,7 @@ public final class DrawOverlayController {
             p.sharingType = visibleToModel ? .readOnly : .none
             p.contentView = FirstClickHostingView(rootView: DrawLayerView(store: store, bounds: OverlayGeometry.frame(of: d),
                                                                           controller: self))
-            p.orderFrontRegardless()
+            if !Headless.on { p.orderFrontRegardless() }
             OwnWindows.set(p.windowNumber, ignoresMouseEvents: true)
             return p
         }

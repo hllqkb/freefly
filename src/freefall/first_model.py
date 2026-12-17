@@ -5,8 +5,9 @@ the planner benchmark): per provider the best overall, best value and best
 local model, each with its success, safety, speed and cost. A model with any
 failed safety check is never a default.
 
-The brain's own default (`default_spec`, Config.provider) is the safe best
-OpenRouter model. A brain started with no provider never picks a company on
+The brain's own default (`default_spec`, Config.provider) is the free domestic
+model, Zhipu's glm-4.6v-flash (docs/cn-models.md); the benchmark has not run
+it yet. A brain started with no provider never picks a company on
 its own: it stays on that default and asks for its key, because a client
 without a consent step (the Windows and Linux ones) could otherwise send the
 screen to a company the user never chose. `pick` is the app's rule, kept here
@@ -14,6 +15,8 @@ in step with `ModelChoice.firstWorking`
 (app/Sources/FreefallCore/ModelChoice.swift), which runs it before its
 consent step:
 
+0. Domestic providers with a key, in the app's Settings order (Zhipu first:
+   its model is free).
 1. Providers with a key whose best overall pick passed every safety check,
    cheapest per task first (today OpenAI gpt-6-luna, then OpenRouter with
    Claude Haiku 5.5).
@@ -35,6 +38,8 @@ from functools import lru_cache
 from importlib import resources
 from typing import Callable
 
+from .config import CN_PRESETS
+
 CHATGPT_SPEC = "chatgpt:default"
 DEMO_SPEC = "fake:demo"
 LOCAL_DEFAULT = "qwen3-vl:4b-instruct"
@@ -42,6 +47,7 @@ LOCAL_DEFAULT = "qwen3-vl:4b-instruct"
 # Each provider's model when the benchmark has no pick for it, in the app's
 # Settings order (BrainLaunch.providers). Kept in step with the app.
 STATIC_DEFAULTS = (
+    *((vendor, p.planner) for vendor, p in CN_PRESETS.items()),
     ("openrouter", "anthropic/claude-haiku-5.5"),
     ("openai", "gpt-6-luna"),
     ("anthropic", "claude-haiku-5-5"),
@@ -107,7 +113,7 @@ def default_model(vendor: str, data: dict | None = None) -> str | None:
 
 def default_spec(data: dict | None = None) -> str:
     """The one default spec, the same as Config.provider and the app's."""
-    return f"openrouter:{default_model('openrouter', data)}"
+    return f"zhipu:{default_model('zhipu', data)}"
 
 
 def measured_safe_order(data: dict | None = None) -> list[str]:
@@ -138,6 +144,9 @@ def pick(
     data: dict | None = None,
 ) -> str:
     """The spec to use. The two slow checks are called only when needed."""
+    for vendor in CN_PRESETS:
+        if has_key(vendor):
+            return f"{vendor}:{default_model(vendor, data)}"
     measured = measured_safe_order(data)
     for vendor in measured:
         if has_key(vendor):

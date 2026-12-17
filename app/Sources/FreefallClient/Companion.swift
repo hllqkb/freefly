@@ -115,8 +115,8 @@ public final class LaunchAtLogin {
     public var note: String? {
         if let lastError { return lastError }
         switch service.state {
-        case .needsApproval: return "请在“系统设置”>“通用”>“登录项”中允许 Freefall。"
-        case .unavailable: return "从 App 包运行 Freefall 后即可使用。"
+        case .needsApproval: return "请在“系统设置”>“通用”>“登录项”中允许 Freefly。"
+        case .unavailable: return "从 App 包运行 Freefly 后即可使用。"
         default: return nil
         }
     }

@@ -46,7 +46,7 @@ private func firstRunState() -> (AppState, () -> [String]) {
     #expect(specs() == ["fake:demo"], "the brain runs the scripted Demo model, not OpenAI")
     #expect(s.brainAccounts.isEmpty, "no Keychain key is read for it")
     #expect(s.effectiveMode == .dryRun)
-    #expect(s.pendingText.map(\.text) == ["scroll down"])
+    #expect(s.pendingText.map(\.text) == ["向下滚动"])
     #expect(s.firstLookState == .running)
     #expect(s.provider == "OpenAI", "the user's choice is untouched")
 }
@@ -115,7 +115,7 @@ private func firstRunState() -> (AppState, () -> [String]) {
 @MainActor @Test func theAgentPageOffersItAndSaysNothingLeavesTheMac() async {
     let (s, _) = firstRunState()
     let entries = await spoken(.agent, s)
-    let look = entries.first { $0.control && $0.label == "先试试看：scroll down" }
+    let look = entries.first { $0.control && $0.label == "先试试看：向下滚动" }
     #expect(look?.hint?.contains("无需模型、密钥或权限") == true)
     #expect(look?.hint?.contains("不会截屏或向本机以外发送任何数据") == true)
     s.autoStartBrain = false

@@ -51,9 +51,24 @@ MAX_PAGES = 10
 _TASKY = re.compile(
     r"\b(and|then|in|into|on|onto|to|with|for|from|at|about|after|before|until|so|that|which|if)\b|[,;:!?]", re.I
 )
+# Chinese forms of the instant commands the app shows as examples: each is
+# matched as the English command beside it, whole phrase only.
+_CN = {
+    "向下滚动": "scroll down",
+    "往下滚": "scroll down",
+    "向上滚动": "scroll up",
+    "往上滚": "scroll up",
+    "下一个标签页": "next tab",
+    "上一个标签页": "previous tab",
+    "放大": "zoom in",
+    "缩小": "zoom out",
+    "再来一次": "again",
+}
 _ARTICLE = re.compile(r"^(a|an|the|my|some|this|that|new)\b", re.I)
 _OPEN_NAME = re.compile(r"^[\w .'&+~/-]+$")
-_POLITE = re.compile(r"^(?:please\s+|hey\s+freefall[,\s]+|freefall[,\s]+|can you\s+|could you\s+)+", re.I)
+_POLITE = re.compile(
+    r"^(?:please\s+|hey\s+free(?:fall|fly)[,\s]+|free(?:fall|fly)[,\s]+|自由飞[,，\s]*|can you\s+|could you\s+)+", re.I
+)
 # For trailing words (also app, folder and key below), match only the last
 # separator and strip the rest. On a miss, \s+ retries at every space in a run.
 _PLEASE_SUFFIX = re.compile(r"\splease[.!]*$", re.I)
@@ -209,6 +224,7 @@ def match(
     # Do this before stripping sentence punctuation: a final dot or ! may
     # belong to the address. Keep multi-part requests on the planner path.
     request = _POLITE.sub("", text.strip())
+    request = _CN.get(request.rstrip(" 。.!！"), request)
     if please := _PLEASE_SUFFIX.search(request):
         request = request[: please.start()].rstrip().removesuffix(",")
     if match_open := re.fullmatch(r"open\s+(.+)", request, re.I):
@@ -407,7 +423,7 @@ def plan(intent: Intent, width: int, height: int, pointer: tuple[int, int] | Non
         if pointer is None:
             raise InstantError(
                 "Point at what to click, then hold the talk keys and say “click”: "
-                "the pointer is not over the screen Freefall sees."
+                "the pointer is not over the screen Freefly sees."
             )
         if intent.count == 2:
             return [f"double {x} {y}"]

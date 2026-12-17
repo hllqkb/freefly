@@ -30,7 +30,7 @@ import Testing
         let key = "Task failed: ProviderError: HTTP 401 from api.example.com: invalid api key provided [redacted]"
         let n = CompanionNotice.error(code: "task", message: key)
         #expect(n.short == "模型拒绝了密钥" && n.full == key + ". 请在“设置”>“模型”中重新输入密钥。")
-        let slow = "Task failed: ProviderError: the Codex turn took longer than 120 s, so it was stopped by Freefall"
+        let slow = "Task failed: ProviderError: the Codex turn took longer than 120 s, so it was stopped by Freefly"
         #expect(CompanionNotice.error(code: "task", message: slow).short == "模型响应超时")
     }
 

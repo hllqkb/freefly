@@ -48,7 +48,18 @@ public enum BrainLaunch {
         return requested
     }
 
+    /// Domestic services first (src/freefall/config.py CN_PRESETS, kept in
+    /// step by tests/test_cn_models.py): reachable from mainland China, each
+    /// with a free model or a free quota (docs/cn-models.md).
     public static let providers: [Provider] = [
+        Provider(name: "智谱", vendor: "zhipu", keyAccount: "ZHIPU_API_KEY",
+                 defaultModel: "glm-4.6v-flash", keyHint: "bigmodel.cn/usercenter/proj-mgmt/apikeys（GLM-4.6V-Flash 免费）"),
+        Provider(name: "硅基流动", vendor: "siliconflow", keyAccount: "SILICONFLOW_API_KEY",
+                 defaultModel: "Qwen/Qwen3-VL-32B-Instruct", keyHint: "cloud.siliconflow.cn/account/ak（语音识别 SenseVoice 免费，视觉模型按量计费）"),
+        Provider(name: "阿里云百炼", vendor: "bailian", keyAccount: "DASHSCOPE_API_KEY",
+                 defaultModel: "qwen3-vl-plus", keyHint: "bailian.console.aliyun.com/?tab=model#/api-key（新用户每个模型有免费额度，需实名）"),
+        Provider(name: "火山方舟", vendor: "ark", keyAccount: "ARK_API_KEY",
+                 defaultModel: "doubao-seed-2-1-lite-260915", keyHint: "ark.volcengine.com/region:cn-beijing/apikey（新用户每个模型有免费额度）"),
         Provider(name: "OpenRouter", vendor: "openrouter", keyAccount: "OPENROUTER_API_KEY",
                  defaultModel: "anthropic/claude-haiku-5.5", keyHint: "openrouter.ai/keys（一个密钥可用多个模型）"),
         Provider(name: "OpenAI", vendor: "openai", keyAccount: "OPENAI_API_KEY",
@@ -75,19 +86,26 @@ public enum BrainLaunch {
     /// The accounts handed to the brain the app starts: the selected
     /// provider's key, the Live model's key, and the OpenAI key, which the
     /// brain uses for push-to-talk speech-to-text and the safety checker (it
-    /// falls back to an offline checker without one). Other saved keys stay
-    /// in the Keychain.
+    /// falls back to an offline checker without one), and the SiliconFlow
+    /// key (`speechKeyAccount`). Other saved keys stay in the Keychain.
     public static func brainKeyAccounts(provider name: String, liveProvider: String) -> [String] {
         let liveVendor = liveProvider.split(separator: ":").first.map { $0.lowercased() } ?? ""
         let liveKey = ["gemini-live": "GEMINI_API_KEY", "gemini": "GEMINI_API_KEY", "gemini-duplex": "GEMINI_API_KEY",
                        "openai-realtime": "OPENAI_API_KEY", "realtime": "OPENAI_API_KEY",
                        "openai": "OPENAI_API_KEY"][liveVendor]
         var out: [String] = []
-        for a in [provider(named: name).keyAccount, liveKey, "OPENAI_API_KEY"].compactMap({ $0 }) where !out.contains(a) {
+        for a in [provider(named: name).keyAccount, liveKey, "OPENAI_API_KEY", speechKeyAccount].compactMap({ $0 })
+        where !out.contains(a) {
             out.append(a)
         }
         return out
     }
+
+    /// SiliconFlow's key: with a domestic model and no OpenAI key, the brain
+    /// sends push-to-talk audio to SiliconFlow's free SenseVoice model
+    /// (src/freefall/cli.py domestic_jobs). Saved = named in the disclosure.
+    public static let speechKeyAccount = "SILICONFLOW_API_KEY"
+    public static let speechKeyCompany = "硅基流动"
 
     /// A model API key the app's own environment may carry (exported in a
     /// shell the app was opened from, or set with launchctl): any `*_API_KEY`
@@ -153,21 +171,21 @@ public enum BrainLaunch {
     /// would start. That program gets no session.
     public static func foreignListenerNote(url: String) -> String {
         let place = localEndpoint(url).map { "端口 \($0.port)" } ?? "大脑进程的端口"
-        return "一个并非由此 App 启动的 Freefall 大脑进程正在使用\(place)，Freefall 未连接。"
+        return "一个并非由此 App 启动的 Freefly 大脑进程正在使用\(place)，Freefly 未连接。"
             + "请退出该进程。如需使用自己启动的大脑进程，"
             + "请在“设置”>“模型”中关闭“自动启动大脑进程”。"
     }
 
     /// The brain URL's port and the next `count` are all held by other programs.
     public static func portsTakenMessage(port: Int, count: Int) -> String {
-        "端口 \(port) 及其后 \(count) 个端口均被其他程序占用（并非 Freefall 大脑进程），大脑进程无法启动。"
+        "端口 \(port) 及其后 \(count) 个端口均被其他程序占用（并非 Freefly 大脑进程），大脑进程无法启动。"
             + "请退出其中一个程序（可运行 lsof -nP -iTCP:\(port) -sTCP:LISTEN 查看），"
             + "或在“设置”>“模型”中选择其他端口。"
     }
 
     /// What the app says when auto-start is on but the brain it started is
     /// not there to prove itself; it opens no session then.
-    public static let ownBrainMissingNote = "Freefall 启动的大脑进程未运行，无法连接。请重试。"
+    public static let ownBrainMissingNote = "Freefly 启动的大脑进程未运行，无法连接。请重试。"
         + "如需使用自己启动的大脑进程，请在“设置”>“模型”中关闭“自动启动大脑进程”。"
 
     /// Constant-time comparison of two proofs.
@@ -194,7 +212,7 @@ public enum BrainLaunch {
         let p = provider(named: name)
         var note = "正在使用已在 \(brainURL) 运行的大脑进程。"
         if let account = p.keyAccount, keySaved {
-            note += " \(p.name) 密钥已存入 Freefall。这个大脑进程在 App 之外启动，使用自己的环境变量（\(account)）。"
+            note += " \(p.name) 密钥已存入 Freefly。这个大脑进程在 App 之外启动，使用自己的环境变量（\(account)）。"
         }
         return note
     }
@@ -294,7 +312,7 @@ public enum BrainLaunch {
         let name = m.isEmpty ? local.defaultModel : m
         let size = name == local.defaultModel ? "（需下载 3.3 GB）" : ""
         return "Ollama 在本机运行，无需密钥或云服务。请先安装 Ollama，然后在终端运行一次 ollama pull \(name)"
-            + "\(size)。Freefall 不会自动下载模型。"
+            + "\(size)。Freefly 不会自动下载模型。"
     }
 
     /// "OpenRouter" + "google/gemini-3.1-flash-lite" -> "openrouter:google/gemini-3.1-flash-lite".
@@ -320,7 +338,7 @@ public enum BrainLaunch {
     public static func localEndpoint(_ urlString: String) -> (host: String, port: Int)? {
         guard let u = URL(string: urlString), let host = u.host?.lowercased(),
               ["127.0.0.1", "localhost", "::1"].contains(host) else { return nil }
-        return (host == "localhost" ? "127.0.0.1" : host, u.port ?? 8765)
+        return (host == "localhost" ? "127.0.0.1" : host, u.port ?? 8767)
     }
 
     /// Where `make app` / `scripts/install.sh` recorded the brain.
@@ -457,7 +475,7 @@ public enum BrainLaunch {
     }
 
     public static let notInstalledMessage =
-        "找不到大脑进程。请在 Freefall 文件夹中运行 make app。"
+        "找不到大脑进程。请在 Freefly 文件夹中运行 make app。"
 
     /// Turn the tail of the brain's log into one plain sentence. `bundled`:
     /// the brain shipped inside the app, so the fix is a fresh download, not
@@ -466,16 +484,16 @@ public enum BrainLaunch {
         let t = logTail
         if bundled && (t.contains("No module named") || t.contains("ModuleNotFoundError")
             || t.contains("Library not loaded") || t.contains("code signature")) {
-            return "内置大脑已损坏。请重新下载 Freefall 并替换此 App。"
+            return "内置大脑已损坏。请重新下载 Freefly 并替换此 App。"
         }
         if t.contains("No module named") || t.contains("ModuleNotFoundError") {
-            return "大脑进程的 Python 环境不完整。请在 Freefall 文件夹中运行 make app。"
+            return "大脑进程的 Python 环境不完整。请在 Freefly 文件夹中运行 make app。"
         }
         if t.contains("already in use") || t.contains("Address already in use") || t.contains("Errno 48") {
             return "端口 \(port) 已被其他程序占用。请退出该程序，或在设置中更改大脑地址。"
         }
         if t.contains("must be private") {
-            return "其他用户也能访问 ~/.freefall 文件夹。请运行 chmod 700 ~/.freefall"
+            return "其他用户也能访问 ~/.freefly 文件夹。请运行 chmod 700 ~/.freefly"
         }
         if t.contains("requires a different Python") || t.contains("SyntaxError") {
             return "大脑进程需要 Python 3.11 或更新版本。请运行 make app。"
@@ -484,6 +502,23 @@ public enum BrainLaunch {
         if let last, !last.isEmpty {
             return "大脑进程已停止：\(last.prefix(160))"
         }
-        return "大脑进程未启动。请查看 ~/Library/Logs/Freefall/brain.log"
+        return "大脑进程未启动。请查看 ~/Library/Logs/Freefly/brain.log"
+    }
+}
+
+extension BrainLaunch {
+    /// Derive a fresh child environment so clearing the override restores inherited settings.
+    public static func withLocalProxy(_ base: [String: String], port: UInt16?) -> [String: String] {
+        guard let port, port > 0 else { return base }
+        var env = base
+        let url = "http://127.0.0.1:\(port)"
+        for key in ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"] {
+            env[key] = url
+        }
+        let bypass = [base["NO_PROXY"], base["no_proxy"], "localhost,127.0.0.1,::1"]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ",")
+        env["NO_PROXY"] = bypass
+        env["no_proxy"] = bypass
+        return env
     }
 }

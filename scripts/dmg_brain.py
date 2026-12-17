@@ -1,4 +1,4 @@
-"""Build helper for Freefall.dmg: the bundled brain, its signature, the notary plan.
+"""Build helper for Freefly.dmg: the bundled brain, its signature, the notary plan.
 
 Called by scripts/build_dmg.sh; each step is a subcommand so it can be run
 and tested on its own:

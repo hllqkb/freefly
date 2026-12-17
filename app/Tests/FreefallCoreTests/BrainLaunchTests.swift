@@ -13,18 +13,31 @@ import Testing
         #expect(BrainLaunch.spec(provider: "Claude CLI", model: "") == "claude-cli:claude-haiku-5-5")
         #expect(BrainLaunch.provider(named: "Claude CLI").keyAccount == nil)
         #expect(Disclosure.company(vendor: "claude-cli") == "Anthropic")
-        #expect(BrainLaunch.keyAccounts == ["OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY",
+        #expect(BrainLaunch.keyAccounts == ["ZHIPU_API_KEY", "SILICONFLOW_API_KEY", "DASHSCOPE_API_KEY", "ARK_API_KEY",
+                                            "OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY",
                                             "DEEPSEEK_API_KEY"])
+        // Domestic providers come first; the free one is the default.
+        #expect(BrainLaunch.spec(provider: "智谱", model: "") == "zhipu:glm-4.6v-flash")
+        #expect(BrainLaunch.spec(provider: "nope", model: "") == "zhipu:glm-4.6v-flash")
+        #expect(ModelChoice.defaultSpec == "zhipu:glm-4.6v-flash")
+        #expect(Disclosure.recipients(provider: "智谱", liveProvider: nil, openAIKey: false) == ["智谱"])
+        #expect(Disclosure.recipient(spec: "siliconflow:FunAudioLLM/SenseVoiceSmall") == "硅基流动")
+        #expect(Disclosure.recipient(spec: "structured:ark:doubao-seed-2-1-lite-260915") == "火山引擎")
+        #expect(KeyCheck.request(provider: "阿里云百炼", key: "k")?.url?.absoluteString
+            == "https://dashscope.aliyuncs.com/compatible-mode/v1/models")
         #expect(BrainLaunch.spec(provider: "DeepSeek", model: "") == "deepseek:deepseek-flash")
         #expect(BrainLaunch.provider(named: "Demo").keyAccount == nil)
     }
 
     @Test func brainGetsTheSelectedProvidersKeyNotEveryKey() {
         #expect(BrainLaunch.brainKeyAccounts(provider: "OpenRouter", liveProvider: "gemini-live:gemini-4-live")
-            == ["OPENROUTER_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"])
+            == ["OPENROUTER_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "SILICONFLOW_API_KEY"])
         #expect(BrainLaunch.brainKeyAccounts(provider: "Anthropic", liveProvider: "openai-realtime:gpt-realtime")
-            == ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"])
-        #expect(BrainLaunch.brainKeyAccounts(provider: "Demo", liveProvider: "gemini-live:x") == ["GEMINI_API_KEY", "OPENAI_API_KEY"])
+            == ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "SILICONFLOW_API_KEY"])
+        #expect(BrainLaunch.brainKeyAccounts(provider: "Demo", liveProvider: "gemini-live:x")
+            == ["GEMINI_API_KEY", "OPENAI_API_KEY", "SILICONFLOW_API_KEY"])
+        #expect(BrainLaunch.brainKeyAccounts(provider: "硅基流动", liveProvider: "gemini-live:x")
+            == ["SILICONFLOW_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"])
         #expect(!BrainLaunch.brainKeyAccounts(provider: "OpenAI", liveProvider: "openai:x").contains("OPENROUTER_API_KEY"))
     }
 
@@ -117,12 +130,12 @@ import Testing
         #expect(a?.host == "127.0.0.1" && a?.port == 8765)
         let b = BrainLaunch.localEndpoint("ws://localhost:9000/v1/session")
         #expect(b?.host == "127.0.0.1" && b?.port == 9000)
-        #expect(BrainLaunch.localEndpoint("ws://localhost/v1/session")!.port == 8765)
+        #expect(BrainLaunch.localEndpoint("ws://localhost/v1/session")!.port == 8767)
         #expect(BrainLaunch.localEndpoint("wss://brain.example.com/v1/session") == nil)
         #expect(BrainLaunch.localEndpoint("not a url") == nil)
     }
 
-    let app = "/src/freefall/app/build/Freefall.app"
+    let app = "/src/freefall/app/build/Freefly.app"
 
     func command(_ install: BrainLaunch.Install?, files: Set<String>) throws -> BrainLaunch.Command {
         try BrainLaunch.command(install: install, bundlePath: app, uvCandidates: ["/u/.local/bin/uv", "/opt/homebrew/bin/uv"],
@@ -140,7 +153,7 @@ import Testing
 
     @Test func prefersTheBrainBundledInTheApp() throws {
         let bundled = BrainLaunch.bundledPython(bundlePath: app)
-        #expect(bundled == "/src/freefall/app/build/Freefall.app/Contents/Resources/brain/python/bin/python3")
+        #expect(bundled == "/src/freefall/app/build/Freefly.app/Contents/Resources/brain/python/bin/python3")
         // Even with a recorded venv and a repo next to the app, the DMG build uses its own brain.
         let cmd = try command(.init(python: "/x/.venv/bin/python", root: "/x"),
                               files: [bundled, "/x/.venv/bin/python", "/x/pyproject.toml", "/src/freefall/pyproject.toml"])
@@ -154,9 +167,9 @@ import Testing
 
     @Test func aDamagedBundledBrainAsksForAFreshDownload() {
         let tail = "ModuleNotFoundError: No module named 'websockets'"
-        #expect(BrainLaunch.explain(logTail: tail, port: 8765, bundled: true).contains("重新下载 Freefall"))
+        #expect(BrainLaunch.explain(logTail: tail, port: 8765, bundled: true).contains("重新下载 Freefly"))
         #expect(BrainLaunch.explain(logTail: "dyld: Library not loaded: @executable_path/../lib/libpython3.13.dylib",
-                                    port: 8765, bundled: true).contains("重新下载 Freefall"))
+                                    port: 8765, bundled: true).contains("重新下载 Freefly"))
         #expect(BrainLaunch.explain(logTail: tail, port: 8765).contains("make app"))  // source builds keep their fix
         #expect(BrainLaunch.explain(logTail: "error: port 8765 is already in use.", port: 8765, bundled: true).hasPrefix("端口 8765"))
     }
@@ -222,7 +235,7 @@ import Testing
     @Test func explainsCommonFailuresInPlainWords() {
         #expect(BrainLaunch.explain(logTail: "ModuleNotFoundError: No module named 'websockets'", port: 8765).contains("make app"))
         #expect(BrainLaunch.explain(logTail: "error: port 8765 is already in use.", port: 8765).hasPrefix("端口 8765 已被其他程序占用"))
-        #expect(BrainLaunch.explain(logTail: "PermissionError: ~/.freefall must be private (0700)", port: 1).contains("chmod 700"))
+        #expect(BrainLaunch.explain(logTail: "PermissionError: ~/.freefly must be private (0700)", port: 1).contains("chmod 700"))
         #expect(BrainLaunch.explain(logTail: "boom\nValueError: bad provider\n\n", port: 1) == "大脑进程已停止：ValueError: bad provider")
         #expect(BrainLaunch.explain(logTail: "", port: 1).contains("brain.log"))
     }

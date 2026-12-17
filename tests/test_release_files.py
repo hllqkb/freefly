@@ -27,7 +27,7 @@ def make(dist: Path, names: list[str], sums: dict[str, str] | None = None) -> Pa
 
 
 RELEASE = [
-    "Freefall-macOS.dmg",
+    "Freefly-macOS.dmg",
     "Freefall-linux-x86_64.AppImage",
     "Freefall-windows-x64.msi",
     "freefall-sbom.spdx.json",
@@ -42,11 +42,11 @@ def test_the_expected_release_passes(tmp_path, capsys):
 
 
 def test_one_installer_is_enough(tmp_path):
-    assert release_files.problems(make(tmp_path / "dist", ["Freefall-macOS.dmg"])) == []
+    assert release_files.problems(make(tmp_path / "dist", ["Freefly-macOS.dmg"])) == []
 
 
 @pytest.mark.parametrize(
-    "extra", ["freefall-logo-light.png", "freefall-hook-talk-small.gif", "build.log", "Freefall.dmg"]
+    "extra", ["freefall-logo-light.png", "freefall-hook-talk-small.gif", "build.log", "Freefly.dmg"]
 )
 def test_any_other_file_fails(tmp_path, extra):
     dist = make(tmp_path / "dist", RELEASE + [extra])
@@ -71,8 +71,8 @@ def test_sha256sums_must_match_the_files_exactly(tmp_path):
     assert "SHA256SUMS does not list Freefall-windows-x64.msi" in release_files.problems(
         make(tmp_path / "a", RELEASE, missing)
     )
-    wrong = dict(good, **{"Freefall-macOS.dmg": "0" * 64})
-    assert "SHA256SUMS has the wrong SHA-256 for Freefall-macOS.dmg" in release_files.problems(
+    wrong = dict(good, **{"Freefly-macOS.dmg": "0" * 64})
+    assert "SHA256SUMS has the wrong SHA-256 for Freefly-macOS.dmg" in release_files.problems(
         make(tmp_path / "b", RELEASE, wrong)
     )
     ghost = dict(good, **{"freefall.rb": "0" * 64})

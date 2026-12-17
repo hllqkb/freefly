@@ -63,6 +63,10 @@ public struct CompanionNotice: Equatable, Sendable {
             short = "没有听清"
         case "capture_start":
             short = "屏幕录制已停止"
+        case "schedule_missed":
+            short = "定时任务错过了"
+        case "schedule_failed":
+            short = "定时任务没能开始"
         default:
             short = modelProblem(lower)?.short ?? "操作失败"
         }
@@ -108,21 +112,21 @@ public struct CompanionNotice: Equatable, Sendable {
         let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         return CompanionNotice(
             short: "与大脑进程断开，正在重连",
-            full: "Freefall 与大脑进程的连接已断开" + (why.isEmpty ? "" : "（\(why)）")
+            full: "Freefly 与大脑进程的连接已断开" + (why.isEmpty ? "" : "（\(why)）")
                 + "。正在自动重连（第 \(attempt) 次，共 \(total) 次）。恢复连接前不会执行操作。")
     }
 
     /// Back after a lost connection.
     public static let reconnected = CompanionNotice(
         short: "已恢复连接",
-        full: "Freefall 已重新连接大脑进程。断开连接时运行的任务已停止，请重新发出请求。")
+        full: "Freefly 已重新连接大脑进程。断开连接时运行的任务已停止，请重新发出请求。")
 
     /// Every try failed: the user decides what next.
     public static func gaveUp(reason: String, tries: Int) -> CompanionNotice {
         let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         return CompanionNotice(
             short: "无法连接大脑进程",
-            full: "Freefall 尝试 \(tries) 次后仍无法连接大脑进程" + (why.isEmpty ? "" : "（\(why)）")
+            full: "Freefly 尝试 \(tries) 次后仍无法连接大脑进程" + (why.isEmpty ? "" : "（\(why)）")
                 + "。请在“设置”>“模型”中检查大脑地址，或重新发出请求再试一次。")
     }
 
@@ -151,7 +155,7 @@ public struct CompanionNotice: Equatable, Sendable {
         }
         return CompanionNotice(
             short: "大脑进程在本机处理语音，实时模式已关闭",
-            full: "如需使用实时模式，请用 --stt 指定云端语音服务来启动大脑进程，或在 ~/.config/freefall/config.toml 中设置 stt。"
+            full: "如需使用实时模式，请用 --stt 指定云端语音服务来启动大脑进程，或在 ~/.config/freefly/config.toml 中设置 stt。"
                 + "如果刚更改了“设置”>“语音”，请稍后重试。")
     }
 }

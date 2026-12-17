@@ -11,7 +11,7 @@ final class AppNotesModel: ObservableObject {
     @Published private(set) var working = false
     /// The running apps' names, as macOS reports them (localized).
     @Published private(set) var choices: [String] = []
-    private let work = DispatchQueue(label: "ai.freefall.app-notes")
+    private let work = DispatchQueue(label: "ai.freefly.app-notes")
     private let appPath: String
 
     init(appPath: String = Bundle.main.bundleURL.path) {
@@ -31,8 +31,11 @@ final class AppNotesModel: ObservableObject {
     }
     func remove(app: String) { run(AppNotes.removeArguments(app: app)) }
 
+    /// Off for `--render-ui`: no brain command runs while drawing screenshots.
+    static var enabled = true
+
     private func run(_ arguments: [String], done: @escaping (Bool) -> Void = { _ in }) {
-        guard !working else { return }
+        guard Self.enabled, !working else { return }
         guard let cmd = try? BrainLaunch.pythonCommand(
             arguments, install: BrainProcess.readInstall(), bundlePath: appPath,
             uvCandidates: BrainProcess.uvCandidates, exists: { FileManager.default.fileExists(atPath: $0) })

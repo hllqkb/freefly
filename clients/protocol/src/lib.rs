@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const SESSION_PATH: &str = "/v1/session";
-pub const DEFAULT_BRAIN_URL: &str = "ws://127.0.0.1:8765/v1/session";
+pub const DEFAULT_BRAIN_URL: &str = "ws://127.0.0.1:8767/v1/session";
 
 pub mod ev {
     // client -> brain
@@ -55,6 +55,9 @@ pub mod ev {
     pub const LIVE_TRANSCRIPT: &str = "live.transcript";
     pub const LIVE_ACTIVITY: &str = "live.activity";
     pub const AX_QUERY: &str = "ax.query";
+    /// The planner moved to a backup model (docs/quota.md); this client
+    /// does not show it yet (`BrainEvent::Other`).
+    pub const MODEL_SWITCHED: &str = "model.switched";
 }
 
 pub const CLIENT_TO_BRAIN: [&str; 19] = [
@@ -78,7 +81,7 @@ pub const CLIENT_TO_BRAIN: [&str; 19] = [
     ev::ANSWER_INSERT,
     ev::DRAW_EVENT,
 ];
-pub const BRAIN_TO_CLIENT: [&str; 15] = [
+pub const BRAIN_TO_CLIENT: [&str; 16] = [
     ev::SESSION_CREATED,
     ev::LABEL_UPDATED,
     ev::COMMANDS,
@@ -94,6 +97,7 @@ pub const BRAIN_TO_CLIENT: [&str; 15] = [
     ev::LIVE_TRANSCRIPT,
     ev::LIVE_ACTIVITY,
     ev::AX_QUERY,
+    ev::MODEL_SWITCHED,
 ];
 
 /// Capabilities this skeleton implements. `live` and `voice.out` come later.

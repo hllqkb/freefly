@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import TextIO
 
 from . import __version__, app_status
-from .config import Config, ConfigError, load_config, split_spec
+from .config import CN_PRESETS, Config, ConfigError, cn_safety_check, load_config, split_spec
 
 DEFAULT_PING_MODELS = {
     "openai": "openai:gpt-6-luna",
@@ -25,6 +25,7 @@ DEFAULT_PING_MODELS = {
     "gemini": "gemini:gemini-3.1-flash-lite",
     "openrouter": "openrouter:google/gemini-3.1-flash-lite",
     "deepseek": "deepseek:deepseek-flash",
+    **{vendor: f"{vendor}:{p.planner}" for vendor, p in CN_PRESETS.items()},
 }
 
 
@@ -86,6 +87,14 @@ def _apply_key_envs(cfg: Config, pairs: list[str] | None) -> None:
         cfg.set_key_env(vendor.strip().lower(), env.strip())
 
 
+def _fallback_arg(value: str | None) -> list[str] | None:
+    """--fallback "a:b,c:d": the backup planners in order; "" or "off" = none.
+    None (the flag was not given) leaves the config file's list."""
+    if value is None:
+        return None
+    return [s.strip() for s in value.split(",") if s.strip() and s.strip().lower() not in ("off", "none")]
+
+
 def _config_from_args(args) -> Config:
     overrides = {
         "provider": getattr(args, "provider", None),
@@ -97,6 +106,7 @@ def _config_from_args(args) -> Config:
         "stt_language": getattr(args, "stt_language", None),
         "runs_dir": getattr(args, "runs_dir", None),
         "pointer": getattr(args, "pointer", None),
+        "fallback": _fallback_arg(getattr(args, "fallback", None)),
     }
     extra = {"app_provider": args.app_provider} if getattr(args, "app_provider", None) else {}
     cfg = load_config(getattr(args, "config", None), overrides, **extra)
@@ -386,12 +396,13 @@ KEY_ENV_FOR = {
     "openrouter": "OPENROUTER_API_KEY",
     "deepseek": "DEEPSEEK_API_KEY",
     "vercel": "AI_GATEWAY_API_KEY",
+    **{vendor: p.key_env for vendor, p in CN_PRESETS.items()},
 }
 
 # Freefall.app: provider names in Settings -> brain vendor. Keys live in the
-# login Keychain (service ai.freefall.app, account = env var name) and reach
+# login Keychain (service ai.freefly.app, account = env var name) and reach
 # only the brain the app starts, as that process's environment.
-APP_ID = "ai.freefall.app"
+APP_ID = "ai.freefly.app"
 APP_PROVIDERS = {
     "openrouter": "openrouter",
     "openai": "openai",
@@ -402,6 +413,7 @@ APP_PROVIDERS = {
     "vercel ai gateway": "vercel",
     "local": "ollama",
     "demo": "fake",
+    **{p.name.lower(): vendor for vendor, p in CN_PRESETS.items()},
 }
 # Set by Freefall.app on the brain it starts: the key env var names it supplied
 # from the Keychain (names only, never values). Present = the app started us.
@@ -456,19 +468,19 @@ def selected_key_report(cfg: Config, app_provider: str | None, app_key_saved: bo
     if app_provider:
         account = KEY_ENV_FOR.get(APP_PROVIDERS.get(app_provider.lower(), ""))
         if account is None:
-            lines.append(f"Freefall.app uses {app_provider}, which needs no key.")
+            lines.append(f"Freefly.app uses {app_provider}, which needs no key.")
         elif app_key_saved:
             lines.append(
-                f"Freefall.app uses {app_provider}. Its key {account} is saved in the Keychain and goes "
+                f"Freefly.app uses {app_provider}. Its key {account} is saved in the Keychain and goes "
                 "only to the brain the app starts. A brain you start here reads this terminal instead."
             )
         elif app_key_saved is False:
             lines.append(
-                f"FAIL: Freefall.app uses {app_provider}, but no {account} is saved in the app yet, so every "
-                "request in the app fails. Paste it in Freefall > Settings > Models."
+                f"FAIL: Freefly.app uses {app_provider}, but no {account} is saved in the app yet, so every "
+                "request in the app fails. Paste it in Freefly > Settings > Models."
             )
         else:
-            lines.append(f"Freefall.app uses {app_provider}; could not check the Keychain for {account}.")
+            lines.append(f"Freefly.app uses {app_provider}; could not check the Keychain for {account}.")
     return lines
 
 
@@ -476,9 +488,9 @@ PERM_PANES = {
     "Screen Recording": (
         "Privacy_ScreenCapture",
         "Screen & System Audio Recording",
-        "Freefall cannot see the screen, so the model gets no frames.",
+        "Freefly cannot see the screen, so the model gets no frames.",
     ),
-    "Accessibility": ("Privacy_Accessibility", "Accessibility", "Freefall cannot press buttons or type in live mode."),
+    "Accessibility": ("Privacy_Accessibility", "Accessibility", "Freefly cannot press buttons or type in live mode."),
     "Input Monitoring": (
         "Privacy_ListenEvent",
         "Input Monitoring",
@@ -534,7 +546,7 @@ def all_good_line(has_app: bool, terminal_ready: bool) -> str:
     back to granting the terminal."""
     if not has_app:
         return f"All good. Try a safe dry run: {CLI_TRY}"
-    line = "All good. Try a request in Freefall.app: hold the talk shortcut, or click its menu bar icon and type."
+    line = "All good. Try a request in Freefly.app: hold the talk shortcut, or click its menu bar icon and type."
     if terminal_ready:
         line += f" From this terminal: {CLI_TRY}"
     return line
@@ -579,9 +591,10 @@ def _model_fixes(
     elif not usable:
         fixes.append(
             "No model is reachable: no API key in the environment and no local server running. Pick one: "
+            f"export ZHIPU_API_KEY=... (free vision model, key at {CN_PRESETS['zhipu'].key_url}), "
             "export OPENROUTER_API_KEY=... (one key, many models), start Ollama (ollama serve), or "
             "use your ChatGPT plan: install the Codex CLI, run codex login, then --provider chatgpt:. "
-            "Using the app instead? Paste the key in Freefall.app > Settings > Models; the app hands it "
+            "Using the app instead? Paste the key in Freefly.app > Settings > Models; the app hands it "
             "only to the brain it starts, not to this terminal. To try it with no model at all: "
             "freefall run --provider fake:demo --text hi"
         )
@@ -595,7 +608,7 @@ def _model_fixes(
         fix = f"The configured model {cfg.provider} needs {env}, which is not set. Set {env} in your environment{hint}."
         app_name = app[0]
         if app_name and APP_PROVIDERS.get(app_name.lower()) != key_vendor:
-            fix += f" This is only for a brain you start in this terminal: Freefall.app uses {app_name}."
+            fix += f" This is only for a brain you start in this terminal: Freefly.app uses {app_name}."
         fixes.append(fix)
     elif vendor in LOCAL_SERVERS and vendor not in local_up:
         name, start = LOCAL_SERVERS[vendor]
@@ -616,8 +629,8 @@ def _model_fixes(
     app_account = KEY_ENV_FOR.get(APP_PROVIDERS.get((app_name or "").lower(), ""))
     if app_name and app_account and app_key_saved is False:
         fixes.append(
-            f"Freefall.app uses {app_name}, which needs {app_account}, but none is saved in the app, so "
-            f"every request in the app fails. Paste the key in Freefall > Settings > Models, or pick "
+            f"Freefly.app uses {app_name}, which needs {app_account}, but none is saved in the app, so "
+            f"every request in the app fails. Paste the key in Freefly > Settings > Models, or pick "
             "Local there to use Ollama on this Mac with no key."
         )
 
@@ -630,7 +643,7 @@ def doctor_notes(cfg: Config) -> list[str]:
         vendor = _key_vendor(cfg.decider) or "openai"
         env = (cfg.key_envs.get(vendor) or [KEY_ENV_FOR.get(vendor, "OPENAI_API_KEY")])[0]
         notes.append(
-            f"The safety checker {cfg.decider} has no key, so Freefall uses the offline 'local' checker. "
+            f"The safety checker {cfg.decider} has no key, so Freefly uses the offline 'local' checker. "
             f"That works; set {env} for a smarter one."
         )
     return notes
@@ -727,10 +740,10 @@ def chatgpt_plan_check(cfg: Config, find=None, status=None) -> tuple[str, str | 
     if not codex:
         if chatgpt.ownership_issue():
             line = "Codex CLI lookup skipped (file ownership checks unavailable on this platform)"
-            fix = "Freefall cannot verify Codex CLI file ownership. Choose another provider."
+            fix = "Freefly cannot verify Codex CLI file ownership. Choose another provider."
             return line, fix if selected else None
         return (
-            "Codex CLI not found (optional: lets Freefall use your ChatGPT plan, provider chatgpt:)",
+            "Codex CLI not found (optional: lets Freefly use your ChatGPT plan, provider chatgpt:)",
             chatgpt.INSTALL_HINT if selected else None,
         )
     state = (status or chatgpt.login_status)(codex)
@@ -797,6 +810,7 @@ def cmd_doctor(args) -> int:
         "anthropic",
         "gemini",
         "openrouter",
+        *CN_PRESETS,
         "deepseek",
         "vercel",
         "openai-compatible",
@@ -825,12 +839,12 @@ def cmd_doctor(args) -> int:
     selection = (None, None) if sys.platform == "win32" else app_selection()
     for line in selected_key_report(cfg, *selection):
         print_report(line, rest="  ")
-    brain_up = _port_open("127.0.0.1", 8765)
+    brain_up = _port_open("127.0.0.1", 8767)
     if sys.platform == "win32":
         how = "start with freefall serve"
     else:
-        how = "Freefall.app starts one by itself; by hand: freefall serve"
-    print_report("Brain on 127.0.0.1:8765: " + ("running" if brain_up else f"not running ({how})"), rest="  ")
+        how = "Freefly.app starts one by itself; by hand: freefall serve"
+    print_report("Brain on 127.0.0.1:8767: " + ("running" if brain_up else f"not running ({how})"), rest="  ")
     failed_pings = []
     if args.ping:
         print("\nPing (tiny text requests, provider charges may apply):")
@@ -857,7 +871,7 @@ def cmd_doctor(args) -> int:
     if has_app:
         # Not fixes: turning these on helps only `freefall run` in this terminal, never Freefall.app.
         for fix in terminal_permission_fixes(perms, _host_app()):
-            print(f"\nNote (only for freefall run in this terminal, Freefall.app does not need it): {fix}")
+            print(f"\nNote (only for freefall run in this terminal, Freefly.app does not need it): {fix}")
     if failed_pings:
         fixes.append(f"Check the ping results above for {', '.join(failed_pings)}. Verify the model name and access.")
     if point_fix:
@@ -910,6 +924,7 @@ async def _run_async(args, cfg: Config) -> int:
     from .providers import get_provider
     from .providers._http import aclose_all
     from .safety import KillSwitch, SafetyGate, terminal_confirm
+    from .safety import guardrails
     from .tasks import TaskStore
     from .telemetry import Telemetry
 
@@ -920,8 +935,13 @@ async def _run_async(args, cfg: Config) -> int:
     mode = "LIVE" if live else "dry-run (nothing is injected)"
     out(f"freefall {__version__} | mode={mode} | session {tele.session_id}")
 
-    provider = get_provider(cfg.provider, cfg)
-    for note in cfg.kept_local:
+    from . import quota
+
+    provider = quota.planner(cfg, build=get_provider)
+    if isinstance(provider, quota.FallbackProvider):
+        out(f"backup planners: {', '.join(provider.specs[1:])}")
+        provider.on_switch = lambda old, new, kind: out(f"note: {quota.notice(old, new, kind)}")
+    for note in [*cfg.kept_local, *domestic_jobs(cfg)]:
         out(f"note: {note}")
     decider_spec = cfg.decider
     if not _vendor_has_key(cfg, decider_spec):
@@ -984,10 +1004,15 @@ async def _run_async(args, cfg: Config) -> int:
         live=live,
         confirmations=cfg.confirmations and not getattr(args, "no_confirm", False),
         fast_path=cfg.risk_fast_path,
+        guard=guardrails.load(cfg.data_dir),
     )
     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
     from .act.ax import element_chain
     from .act.focus import make_front_app
+
+    if live and (front_reader := make_front_app()) is not None:
+        # The app in front, for the blocked and draft-only lists.
+        gate.app_source = lambda: guardrails.front_refs(front_reader)
 
     brain = Brain(
         provider=provider,
@@ -1062,7 +1087,7 @@ async def _run_async(args, cfg: Config) -> int:
             except VoiceDecisionFailed:
                 out(
                     "voice decision failed. Speech was transcribed, but the model could not tell "
-                    "whether you were addressing Freefall. Check --decider and try again."
+                    "whether you were addressing Freefly. Check --decider and try again."
                 )
                 return 3
             except Exception as exc:
@@ -1188,7 +1213,7 @@ async def _voice_start(args, cfg: Config, decider, brain, out):
                 warned_stt = True
             if not warned_decision and pipe.had_final_decision_failure:
                 out(
-                    "voice decision failed. Freefall could not tell if you were addressing it. "
+                    "voice decision failed. Freefly could not tell if you were addressing it. "
                     "Check --decider. Still listening."
                 )
                 warned_decision = True
@@ -1420,11 +1445,11 @@ def cmd_models(args) -> int:
         f"(catalog from {cat.date}, {cat.source})"
     )
     for m in models:
-        mark = "  tested with Freefall" if m.tested else ""
+        mark = "  tested with Freefly" if m.tested else ""
         caps = ",".join(c for c, on in (("images", m.vision), ("tools", m.tools)) if on) or "-"
         print(f"  {cat.vendor}:{m.id:<48} {caps:<13}{mark}")
     if not args.vision or not args.tools:
-        print(f"Freefall needs both: freefall models --provider {cat.vendor} --vision --tools")
+        print(f"Freefly needs both: freefall models --provider {cat.vendor} --vision --tools")
     return 0
 
 
@@ -1549,7 +1574,7 @@ def build_parser() -> argparse.ArgumentParser:
     b.set_defaults(func=cmd_bench)
     serve = sub.add_parser("serve", help="listen for v1 app sessions")
     serve.add_argument("--host", default="127.0.0.1")
-    serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument("--port", type=int, default=8767)
     for key in ("provider", "decider", "stt", "config"):
         serve.add_argument("--" + key)
     serve.add_argument(
@@ -1558,6 +1583,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="the app's model choice: used unless the config file or the environment sets provider",
     )
     serve.add_argument("--stt-language", metavar="CODE", help=STT_LANGUAGE_HELP)
+    serve.add_argument("--fallback", metavar="SPECS", help=FALLBACK_HELP)
     serve.add_argument("--runs-dir", help="write a JSONL timing log per app session here (local only)")
     serve.add_argument("--pointer", help="pointer lane for `point` lines: dexter or dexter:ws://host:port/ws")
     serve.add_argument(
@@ -1583,9 +1609,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_update_parser(sub)  # freefall update check|download (design: src/freefall/update.py)
 
+    q = sub.add_parser("quota", help="backup planners: the order they are tried in and each one's status")
+    q.add_argument("--config", help="TOML config path")
+    q.add_argument("--provider", help="the first planner, vendor:model (default: the config's)")
+    q.add_argument("--fallback", metavar="SPECS", help=FALLBACK_HELP)
+    q.add_argument("--specs", metavar="SPECS", help="show these specs (comma-separated) instead of the chain")
+    q.add_argument("--test", metavar="SPEC", help="send one short request to this spec and record the result")
+    q.add_argument("--json", action="store_true", help="one JSON object (Freefly.app reads it)")
+    q.set_defaults(func=cmd_quota)
     notes = sub.add_parser("notes", help="per-app notes: instructions the model follows in one app only")
     notes.add_argument("--config", help="TOML config path")
-    notes.add_argument("--json", action="store_true", help="one JSON object (Freefall.app reads it)")
+    notes.add_argument("--json", action="store_true", help="one JSON object (Freefly.app reads it)")
     nsub = notes.add_subparsers(dest="notes_cmd")
     nsub.add_parser("list", help="show every app's notes (the default)")
     na = nsub.add_parser("add", help='add a note for an app: freefall notes add Mail "Sign emails with Best, Sam"')
@@ -1595,7 +1629,110 @@ def build_parser() -> argparse.ArgumentParser:
     nr.add_argument("app")
     nsub.add_parser("clear", help="forget all notes for all apps")
     notes.set_defaults(func=cmd_notes)
+
+    guard = sub.add_parser("guard", help="blocked apps (never touched) and draft-only apps (typed, never sent)")
+    guard.add_argument("--config", help="TOML config path")
+    guard.add_argument("--json", action="store_true", help="one JSON object (the Mac app reads it)")
+    gsub = guard.add_subparsers(dest="guard_cmd")
+    gsub.add_parser("list", help="show both lists (the default)")
+    for verb, text in (("on", "turn an entry on"), ("off", "turn an entry off (your own entry: remove it)")):
+        g = gsub.add_parser(verb, help=text)
+        g.add_argument("kind", choices=("blocked", "draft"))
+        g.add_argument("id")
+    ga = gsub.add_parser("add", help="add an app of your own: freefly guard add blocked com.example.bank")
+    ga.add_argument("kind", choices=("blocked", "draft"))
+    ga.add_argument("app", help="bundle id or app name")
+    ga.add_argument("--name", help="the name to show")
+    guard.set_defaults(func=cmd_guard)
+
+    rc = sub.add_parser("receipts", help="run receipts: what each task was asked to do and what ran")
+    rc.add_argument("--config", help="TOML config path")
+    rc.add_argument("--json", action="store_true", help="one JSON object (the Mac app reads it)")
+    rc.add_argument("--public", action="store_true", help="hide typed text and picture paths (the phone page)")
+    rc.add_argument("--limit", type=int, default=30)
+    rc.add_argument("id", nargs="?", help="show one receipt")
+    rc.set_defaults(func=cmd_receipts)
     return p
+
+
+def cmd_guard(args) -> int:
+    """`guard`: list or edit the blocked and draft-only lists (safety/guardrails.py)."""
+    from .safety.guardrails import GuardrailsError, GuardrailsStore
+
+    as_json = getattr(args, "json", False)
+    try:
+        cfg = _config_from_args(args)
+    except ConfigError as exc:
+        if not as_json:
+            raise
+        print(json.dumps({"ok": False, "error": f"config error: {exc}", "blocked": [], "draft": [], "client": {}}))
+        return 2
+    store = GuardrailsStore.in_data_dir(cfg.data_dir)
+    error = None
+    try:
+        match args.guard_cmd or "list":
+            case "on" | "off":
+                store.set(args.kind, args.id, args.guard_cmd == "on")
+            case "add":
+                store.add(args.kind, args.app, args.name)
+    except GuardrailsError as exc:
+        error = str(exc)
+    lists = store.load()
+    error = error or lists.problem or None
+    if as_json:
+        print(json.dumps({"ok": error is None, "error": error, **lists.as_dict()}, ensure_ascii=True))
+        return 0 if error is None else 1
+    if error:
+        print(f"error: {error}", file=sys.stderr)
+    for kind, title in (
+        ("blocked", "Blocked apps (never touched, never shown to the model)"),
+        ("draft", "Draft-only apps (typed, never sent)"),
+    ):
+        print(title + ":")
+        for row in lists.as_dict()[kind]:
+            mark = "on " if row["on"] else "off"
+            print(f"  [{mark}] {row['id']:<14} {row['name']}" + ("" if row["default"] else "  (yours)"))
+    print(f"(stored in {store.path}; freefly guard off|on blocked|draft <id>, freefly guard add blocked|draft <app>)")
+    return 0 if error is None else 2
+
+
+def cmd_receipts(args) -> int:
+    """`receipts`: the newest run receipts, or one by id (receipts.py)."""
+    from .receipts import ReceiptStore, hide_typed
+
+    as_json = getattr(args, "json", False)
+    try:
+        cfg = _config_from_args(args)
+    except ConfigError as exc:
+        if not as_json:
+            raise
+        print(json.dumps({"ok": False, "error": f"config error: {exc}", "receipts": []}))
+        return 2
+    store = ReceiptStore.in_data_dir(cfg.data_dir, cfg.receipts_keep)
+    rows = [r for r in [store.read(args.id)] if r] if args.id else store.all(args.limit)
+    if getattr(args, "public", False):
+        for r in rows:
+            r["start_shot"] = r["end_shot"] = ""
+            for step in r.get("steps") or []:
+                step["line"] = hide_typed(str(step.get("line") or ""))
+    if as_json:
+        print(json.dumps({"ok": True, "error": None, "receipts": rows}, ensure_ascii=True))
+        return 0
+    if not rows:
+        print("no receipts yet" if not args.id else f"no receipt {args.id}")
+        return 0 if not args.id else 1
+    for r in rows:
+        print(f"{r['id']}  {r['status']:<8} {r['duration_s']:>6}s  {r['model']}  {r['request'][:60]}")
+        if args.id:
+            print(f"  {r['summary']}")
+            for step in r["steps"]:
+                where = f" [{step['app']}]" if step["app"] else ""
+                why = f" ({step['detail']})" if step["detail"] else ""
+                print(f"  {step['n']:>3}. {step['result']:<9}{where} {step['line']}{why}")
+            for key in ("start_shot", "end_shot"):
+                if r[key]:
+                    print(f"  {key}: {r[key]}")
+    return 0
 
 
 def _running_apps() -> list[tuple[str, str]]:
@@ -1613,6 +1750,84 @@ def _running_apps() -> list[tuple[str, str]]:
         if shown and url is not None:
             out.append((str(url.lastPathComponent()), str(shown)))
     return out
+
+
+FALLBACK_HELP = (
+    "backup planners, comma-separated vendor:model specs, tried in this order when the planner is out of "
+    'quota, rate limited or refuses the key; "" or off = none (default: the config\'s `fallback`, else the '
+    "domestic free services whose key is set)"
+)
+
+
+async def _quota_test(spec: str, cfg: Config) -> dict:
+    """One short text request to `spec`; the result goes into the status file
+    like a task's call would. A success ends the spec's cooldown."""
+    from . import quota
+    from .providers import get_provider
+    from .providers._http import aclose_all
+    from .providers.base import Message
+    from .redact import error_text
+
+    status = quota.Status.in_data_dir(cfg.data_dir)
+    out = {"spec": spec, "ok": False, "kind": None, "error": None, "ms": None}
+    try:
+        provider = get_provider(spec, cfg)
+        t0 = time.perf_counter()
+        async with asyncio.timeout(30):
+            async for _ in provider.stream([Message("user", "Reply with the single word: ok")], max_tokens=20):
+                pass
+        out.update(ok=True, ms=round((time.perf_counter() - t0) * 1000))
+        status.ok(spec)
+    except Exception as exc:
+        kind = quota.classify(exc)
+        out.update(kind=kind, error=error_text(exc, limit=200))
+        if kind is not None:
+            status.failed(spec, kind, str(exc), quota.cooldown_s(kind, exc, cfg))
+    finally:
+        await aclose_all()
+    return out
+
+
+def cmd_quota(args) -> int:
+    """The backup planners and their status. --json prints {"ok", "error",
+    "chain": [spec], "rows": [quota.Status.row + vendor, name, key, in_chain,
+    balance], "test": {...}|null}; times are epoch seconds. No key is printed."""
+    from . import quota
+
+    as_json = getattr(args, "json", False)
+    try:
+        cfg = _config_from_args(args)
+        specs = _fallback_arg(args.specs) if args.specs is not None else None
+        test = asyncio.run(_quota_test(args.test.strip(), cfg)) if args.test else None
+        rows = quota.report(cfg, specs)
+        chain = quota.chain(cfg)
+    except (ConfigError, ValueError) as exc:
+        if not as_json:
+            raise ConfigError(str(exc)) from None
+        print(json.dumps({"ok": False, "error": str(exc)[:300], "chain": [], "rows": [], "test": None}))
+        return 2
+    if as_json:
+        print(json.dumps({"ok": True, "error": None, "chain": chain, "rows": rows, "test": test}, ensure_ascii=True))
+        return 0
+
+    def when(t) -> str:
+        return time.strftime("%Y-%m-%d %H:%M", time.localtime(t)) if isinstance(t, (int, float)) else "never"
+
+    print("planners, in the order they are tried: " + ", ".join(chain))
+    for row in rows:
+        line = f"{row['spec']}: {row['state']}"
+        if not row["key"]:
+            line += " (no key)"
+        if row["state"] in ("cooling", "error"):
+            line += f", {row['error_kind']} error at {when(row['last_error'])}"
+        if row["cooldown_until"]:
+            line += f", skipped until {when(row['cooldown_until'])}"
+        line += f", last success {when(row['last_ok'])}"
+        print(line)
+    if test is not None:
+        print(f"test {test['spec']}: " + (f"ok in {test['ms']} ms" if test["ok"] else f"failed: {test['error']}"))
+    print("balance: none of these services has a balance API that works with the model key (docs/quota.md)")
+    return 0 if test is None or test["ok"] else 1
 
 
 def cmd_notes(args) -> int:
@@ -1698,9 +1913,39 @@ def _notes_json(args, cfg, store) -> int:
     return 0 if out["ok"] else 1
 
 
+def domestic_jobs(cfg: Config) -> list[str]:
+    """With a domestic planner (config.CN_PRESETS) and its key, the jobs whose
+    own key is missing stay domestic and free. The safety check goes to the
+    planner's own vision model: that company already gets the screen (as
+    DeepSeek's speech-to-text in serve_notes). Speech-to-text goes to
+    SiliconFlow's free SenseVoice model when its key is set; never to a paid
+    speech model nobody picked (Zhipu's glm-asr-2512 must be named: `stt =
+    "zhipu:"`). Changes `cfg`; returns what it changed, in plain words."""
+    notes = []
+    planner = _key_vendor(cfg.provider) or ""
+    preset = CN_PRESETS.get(planner) if _vendor_has_key(cfg, cfg.provider) else None
+    if preset is None:
+        return notes
+    if not _vendor_has_key(cfg, cfg.decider):
+        notes.append(f"safety checker {cfg.decider} has no key, using {cn_safety_check(planner)}")
+        cfg.decider = cn_safety_check(planner)
+    if not _vendor_has_key(cfg, cfg.stt):
+        free = f"siliconflow:{CN_PRESETS['siliconflow'].stt}"
+        if cfg.api_key("siliconflow"):
+            notes.append(f"speech-to-text {cfg.stt} has no key, using {free} (free)")
+            cfg.stt = free
+        else:
+            notes.append(
+                f"free speech-to-text in Chinese: add a SiliconFlow key ({CN_PRESETS['siliconflow'].key_env}, "
+                f"{CN_PRESETS['siliconflow'].key_url}) to use {free}, or pick a Whisper model on this computer"
+            )
+    return notes
+
+
 def serve_notes(cfg: Config) -> list[str]:
     """Adjust cfg for an unattended brain and say what changed, in plain words."""
     notes = list(cfg.kept_local)  # public #1220, applied by load_config
+    notes += domestic_jobs(cfg)
     if not _vendor_has_key(cfg, cfg.decider):
         notes.append(f"safety checker {cfg.decider} has no key, using the offline 'local' checker")
         cfg.decider = "local"
@@ -1728,13 +1973,13 @@ def serve_notes(cfg: Config) -> list[str]:
         env = KEY_ENV_FOR.get(key_vendor or "", f"a {key_vendor} key")
         if from_app is not None:
             notes.append(
-                f"model {cfg.provider} needs {env}, which is not saved in Freefall.app: tasks will fail "
+                f"model {cfg.provider} needs {env}, which is not saved in Freefly.app: tasks will fail "
                 "until you paste it in Settings > Models or pick another model"
             )
         elif sys.platform == "win32":
             notes.append(
                 f"model {cfg.provider} needs {env}, which is not set. Tasks will fail until you add "
-                f"{env} to your user environment variables and restart both the brain and Freefall, "
+                f"{env} to your user environment variables and restart both the brain and Freefly, "
                 "or pick another model."
             )
         else:
@@ -1743,12 +1988,12 @@ def serve_notes(cfg: Config) -> list[str]:
                 f"{env}=... before starting this brain, or pick another model."
             )
             if sys.platform == "darwin":
-                note += " Keys saved in Freefall.app reach only the brain the app starts"
+                note += " Keys saved in Freefly.app reach only the brain the app starts"
             notes.append(note)
     elif key_vendor is not None:
         src = cfg.api_key_source(key_vendor)
         supplied = set(filter(None, (from_app or "").split(",")))
-        where = "from Freefall.app (Keychain)" if src in supplied else "from this environment"
+        where = "from Freefly.app (Keychain)" if src in supplied else "from this environment"
         notes.append(f"model {cfg.provider} uses {src}, {where}")
     from .audio.stt import LOCAL_VENDOR, LocalURLError, language_name, loopback_url
 
@@ -1775,11 +2020,11 @@ def interpreter_line(executable: str | None = None, prefix: str | None = None, b
     base_prefix = base_prefix or sys.base_prefix
     p = Path(prefix)
     if p.name == "python" and p.parent.name == "brain" and (p.parent / "manifest.json").exists():
-        origin = "bundled in Freefall.app"
+        origin = "bundled in Freefly.app"
     elif prefix != base_prefix:
         origin = f"venv {prefix}"
     elif p.name == "python" and (p.parent / "AppRun").is_file() and (p.parent / "usr/bin/freefall-linux").is_file():
-        origin = "bundled in Freefall AppImage"
+        origin = "bundled in Freefly AppImage"
     else:
         origin = "not bundled"
     return f"brain python: {exe} (Python {platform.python_version()}, {origin})"
@@ -1815,11 +2060,18 @@ def cmd_serve(args):
         from .safety.egress import keep_unnamed_local
 
         cfg.kept_local += keep_unnamed_local(cfg, "this brain sends data only to hosted services you named")
+        if "fallback" not in cfg.named:
+            # No backup planner just because its key is set (quota.auto_fallback).
+            cfg.named = cfg.named | {"fallback"}
     print(interpreter_line(), flush=True)
     if cfg.provider_note:
         print(f"note: {cfg.provider_note}", flush=True)
     for note in serve_notes(cfg):
         print(f"note: {note}", flush=True)
+    from . import quota
+
+    if backups := quota.chain(cfg)[1:]:
+        print(f"note: backup planners when {cfg.provider} is out of quota: {', '.join(backups)}", flush=True)
     if os.environ.get("FREEFALL_EXIT_WITH_APP") == "1":
         exit_with_app()
     from .audio import local_speech

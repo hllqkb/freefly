@@ -35,14 +35,14 @@ CHUNK = 1 << 20
 
 
 UNSUPPORTED = (
-    "On-device speech needs Python 3.12 or 3.13; Freefall runs on "
-    f"{sys.version_info[0]}.{sys.version_info[1]} here. Install Python 3.13, delete the .venv folder in the Freefall folder, then run: make app"
+    "On-device speech needs Python 3.12 or 3.13; Freefly runs on "
+    f"{sys.version_info[0]}.{sys.version_info[1]} here. Install Python 3.13, delete the .venv folder in the Freefly folder, then run: make app"
 )
 
 
 NO_RUNTIME = (
-    "On-device speech is not part of this brain (the local-stt extra). Freefall.dmg includes it; "
-    "for a source install with Python 3.12 or 3.13, run in the Freefall folder: make app"
+    "On-device speech is not part of this brain (the local-stt extra). Freefly.dmg includes it; "
+    "for a source install with Python 3.12 or 3.13, run in the Freefly folder: make app"
 )
 
 
@@ -179,8 +179,8 @@ def models_root() -> Path:
     if root:
         return Path(root).expanduser()
     if sys.platform == "darwin":
-        return Path.home() / "Library/Application Support/Freefall/models"
-    return Path.home() / ".freefall/models"
+        return Path.home() / "Library/Application Support/Freefly/models"
+    return Path.home() / ".freefly/models"
 
 
 def model_dir(spec: str) -> Path:

@@ -21,7 +21,7 @@ from typing import AsyncIterator, Sequence
 
 from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
 
-DEFAULT_SYSTEM = "You are Freefall's planner. Follow the instructions in the conversation exactly."
+DEFAULT_SYSTEM = "You are Freefly's planner. Follow the instructions in the conversation exactly."
 _FALLBACK_BIN = Path.home() / ".local" / "bin" / "claude"
 _LINE_LIMIT = 8 * 1024 * 1024  # the init line alone can be several KB
 
@@ -191,7 +191,7 @@ def _log_refused(error: str, system: str, stdin_line: bytes) -> None:
     try:
         content = json.loads(stdin_line)["message"]["content"]
         text = [b["text"] for b in content if b.get("type") == "text"]
-        path = Path.home() / "Library" / "Logs" / "Freefall" / "claude-cli-refused.jsonl"
+        path = Path.home() / "Library" / "Logs" / "Freefly" / "claude-cli-refused.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8") as f:

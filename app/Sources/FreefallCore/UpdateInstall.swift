@@ -75,11 +75,11 @@ public enum UpdateInstall {
         case refuse(String)
     }
 
-    public static let adhocNote = "此版本未经公证。Freefall 已验证更新清单的签名"
+    public static let adhocNote = "此版本未经公证。Freefly 已验证更新清单的签名"
         + "和下载文件的 SHA-256。重新启动后，macOS 会要求你重新允许"
         + "屏幕录制、辅助功能和麦克风权限。"
 
-    public static let runningBroken = "当前安装的 Freefall 签名验证失败，请从发布页面重新安装。"
+    public static let runningBroken = "当前安装的 Freefly 签名验证失败，请从发布页面重新安装。"
 
     /// The rule: a running Developer ID build accepts only the same team ID,
     /// and the signed manifest must name that team too. A running ad-hoc build
@@ -197,10 +197,10 @@ public final class UpdateInstaller {
     }
 
     public var updatesDir: URL { profile.appendingPathComponent("Updates") }
-    public var previousApp: URL { profile.appendingPathComponent("Freefall-previous.app") }
+    public var previousApp: URL { profile.appendingPathComponent("Freefly-previous.app") }
     public var stateURL: URL { profile.appendingPathComponent("update-state.json") }
     public static func stagedApp(next running: URL) -> URL {
-        running.deletingLastPathComponent().appendingPathComponent(".Freefall-update.app")
+        running.deletingLastPathComponent().appendingPathComponent(".Freefly-update.app")
     }
 
     public struct Staged: Equatable {
@@ -235,14 +235,14 @@ public final class UpdateInstaller {
                 mounter.detach(mount, device: device)
                 try? fm.removeItem(at: mount)
             }
-            let source = mount.appendingPathComponent("Freefall.app")
+            let source = mount.appendingPathComponent("Freefly.app")
             // attributesOfItem does not follow a final symlink (lstat): a link
             // named Freefall.app pointing anywhere else is refused, not copied.
             guard let type = (try? fm.attributesOfItem(atPath: source.path))?[.type] as? FileAttributeType else {
-                throw UpdateInstall.Failure("磁盘映像中没有 Freefall.app，未安装。")
+                throw UpdateInstall.Failure("磁盘映像中没有 Freefly.app，未安装。")
             }
             guard type == .typeDirectory else {
-                throw UpdateInstall.Failure("磁盘映像中的 Freefall.app 是链接或普通文件，未安装。")
+                throw UpdateInstall.Failure("磁盘映像中的 Freefly.app 是链接或普通文件，未安装。")
             }
             try fm.copyItem(at: source, to: staged)
         } catch let f as UpdateInstall.Failure {
@@ -250,7 +250,7 @@ public final class UpdateInstaller {
             throw f
         } catch {
             try? fm.removeItem(at: staged)
-            throw UpdateInstall.Failure("无法将新版本拷贝到 Freefall 所在目录：\(error.localizedDescription)")
+            throw UpdateInstall.Failure("无法将新版本拷贝到 Freefly 所在目录：\(error.localizedDescription)")
         }
         do {
             try check(staged: staged, runningApp: runningApp, expectedVersion: expectedVersion,
@@ -269,7 +269,7 @@ public final class UpdateInstaller {
     func check(staged: URL, runningApp: URL, expectedVersion: String, manifestTeamID: String?) throws {
         let new = Self.bundleInfo(staged), old = Self.bundleInfo(runningApp)
         guard let id = new.id, id == old.id else {
-            throw UpdateInstall.Failure("下载的 App 不是 Freefall（\(new.id ?? "无 App 标识符")），未安装。")
+            throw UpdateInstall.Failure("下载的 App 不是 Freefly（\(new.id ?? "无 App 标识符")），未安装。")
         }
         guard new.version == expectedVersion else {
             throw UpdateInstall.Failure("下载的 App 版本为 \(new.version ?? "?")，预期为 \(expectedVersion)，未安装。")
@@ -316,14 +316,14 @@ public final class UpdateInstaller {
         try check(staged: staged.app, runningApp: runningApp, expectedVersion: staged.version,
                   manifestTeamID: staged.manifestTeamID)
         if fm.fileExists(atPath: previousApp.path) { try fm.removeItem(at: previousApp) }
-        let backupName = ".Freefall-previous.app"
+        let backupName = ".Freefly-previous.app"
         let backup = runningApp.deletingLastPathComponent().appendingPathComponent(backupName)
         if fm.fileExists(atPath: backup.path) { try fm.removeItem(at: backup) }
         do {
             _ = try fm.replaceItemAt(runningApp, withItemAt: staged.app, backupItemName: backupName,
                                      options: [.withoutDeletingBackupItem])
         } catch {
-            throw UpdateInstall.Failure("无法替换 Freefall（\(error.localizedDescription)）。未进行任何更改。")
+            throw UpdateInstall.Failure("无法替换 Freefly（\(error.localizedDescription)）。未进行任何更改。")
         }
         if fm.fileExists(atPath: backup.path) { try fm.moveItem(at: backup, to: previousApp) }
         let state = UpdateInstall.State(fromVersion: fromVersion, toVersion: staged.version, appPath: runningApp.path,

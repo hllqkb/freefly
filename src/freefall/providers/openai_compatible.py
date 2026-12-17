@@ -7,7 +7,7 @@ from typing import AsyncIterator, Sequence
 from urllib.parse import urlsplit
 
 from ..commands import model_space
-from ..config import _is_loopback
+from ..config import CN_PRESETS, _is_loopback
 from ..redact import redact_provider_text
 from ._http import sse_json
 from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
@@ -53,6 +53,8 @@ class OpenAICompatibleProvider:
         vendor: str | None = None,
         think_off: bool = False,
         reasoning_effort: str = "",
+        extra: dict | None = None,
+        key_env: str = "",
     ):
         if vendor:
             self.vendor = vendor
@@ -62,6 +64,10 @@ class OpenAICompatibleProvider:
         # Config reasoning_effort, only from create() below: the OpenRouter,
         # DeepSeek and Vercel subclasses build their own and never send it.
         self.reasoning_effort = reasoning_effort.strip()
+        # A hosted preset (config.CN_PRESETS): fields its API needs on every
+        # request, and the variable its key is read from (no key = no call).
+        self.extra = dict(extra or {})
+        self.key_env = key_env
         self.model = model
         self.name = f"{self.vendor}:{model}"
         self._key = api_key
@@ -71,6 +77,8 @@ class OpenAICompatibleProvider:
 
     def headers(self) -> dict[str, str]:
         h = {"content-type": "application/json"}
+        if self.key_env and not self._key:
+            raise ProviderError(f"no {self.vendor} API key (set {self.key_env})")
         if self._key:
             h["authorization"] = f"Bearer {self._key}"
         return h
@@ -81,6 +89,7 @@ class OpenAICompatibleProvider:
             p.update(OLLAMA_THINK_OFF)
         elif self.reasoning_effort:
             p["reasoning_effort"] = self.reasoning_effort
+        p.update(self.extra)
         return p
 
     async def stream(
@@ -105,6 +114,9 @@ class OpenAICompatibleProvider:
             if "error" in ev:
                 err = ev["error"]
                 msg = err.get("message", "") if isinstance(err, dict) else str(err)
+                code = err.get("code") if isinstance(err, dict) else None
+                if isinstance(code, (str, int)) and str(code) not in msg:
+                    msg = f"{msg} ({code})"  # as _http._safe_error_text: quota.classify reads it
                 raise ProviderError(f"{self.vendor} error: {redact_provider_text(msg)[:200]}")
             for choice in ev.get("choices") or []:
                 text = (choice.get("delta") or {}).get("content")
@@ -135,6 +147,7 @@ def create(model: str, config, vendor: str = "openai-compatible") -> OpenAICompa
     key_vendor = vendor if vendor in config.key_envs else "openai-compatible"
     base_url = config.base_url(vendor)
     think_off = is_ollama(vendor, base_url) and not config.ollama_think(model)
+    preset = CN_PRESETS.get(vendor)
     return OpenAICompatibleProvider(
         model,
         config.api_key(key_vendor),
@@ -142,4 +155,6 @@ def create(model: str, config, vendor: str = "openai-compatible") -> OpenAICompa
         vendor=vendor,
         think_off=think_off,
         reasoning_effort=config.reasoning_effort,
+        extra=dict(preset.extra) if preset else None,
+        key_env=preset.key_env if preset else "",
     )

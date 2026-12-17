@@ -15,7 +15,11 @@ public enum Disclosure {
         case "anthropic", "claude", "claude-cli", "claude-code": return "Anthropic"
         case "gemini", "google", "gemini-live", "gemini-duplex", "gemini-computer-use": return "Google"
         case "deepseek": return "DeepSeek"
-        case "dashscope", "qwen", "qwen-omni": return "Alibaba Cloud"
+        case "dashscope", "qwen", "qwen-omni", "bailian": return "阿里云"
+        // Domestic services (src/freefall/config.py CN_PRESETS).
+        case "zhipu": return "智谱"
+        case "siliconflow": return "硅基流动"
+        case "ark": return "火山引擎"
         case "vercel": return "Vercel"
         case "groq": return "Groq"  // speech-to-text
         case "jev", "typesafe": return "TypeSafe"  // the Jev safety check
@@ -33,11 +37,11 @@ public enum Disclosure {
         case "anthropic": return "Anthropic"
         case "meta-llama", "meta": return "Meta"
         case "mistralai", "mistral": return "Mistral"
-        case "qwen": return "Alibaba Cloud"
+        case "qwen": return "阿里云"
         case "x-ai", "xai": return "xAI"
         case "deepseek": return "DeepSeek"
         case "moonshotai": return "Moonshot AI"
-        case "z-ai": return "Zhipu AI"
+        case "z-ai": return "智谱"
         case "amazon": return "Amazon"
         case "microsoft": return "Microsoft"
         case "cohere": return "Cohere"
@@ -239,12 +243,12 @@ public enum Disclosure {
     /// With memory on (the default) it also says what memory sends.
     public static func firstRun(recipients: [String], voiceLocal: Bool = false, memoryOn: Bool = false) -> String {
         guard !recipients.isEmpty else {
-            let base = "Freefall 运行时只在本机读取屏幕、语音和当前 App 的文字。"
+            let base = "Freefly 运行时只在本机读取屏幕、语音和当前 App 的文字。"
             return memoryOn ? base + " " + memoryLocal : base
         }
         let base = voiceLocal
-            ? "Freefall 运行时会将屏幕和当前 App 的文字发送给 \(list(recipients))。语音保留在本机。"
-            : "Freefall 运行时会将屏幕、语音和当前 App 的文字发送给 \(list(recipients))。"
+            ? "Freefly 运行时会将屏幕和当前 App 的文字发送给 \(list(recipients))。语音保留在本机。"
+            : "Freefly 运行时会将屏幕、语音和当前 App 的文字发送给 \(list(recipients))。"
         return memoryOn ? base + " " + memorySent : base
     }
 
@@ -268,13 +272,13 @@ public enum Disclosure {
         guard let recipient else {
             return "App 专属指令保留在本机，所选模型也在这里运行。"
         }
-        return "仅在对应 App 位于最前方或 Freefall 正在其中工作时，才会将该 App 的指令随请求发送给 \(displayName(recipient))。"
+        return "仅在对应 App 位于最前方或 Freefly 正在其中工作时，才会将该 App 的指令随请求发送给 \(displayName(recipient))。"
     }
 
     /// Memory (Settings > Privacy), when the model is remote.
-    public static let memorySent = "记忆已开启。最近的任务和偏好仅保存在本机的 ~/.freefall 中，每次请求会附上一份简短摘要。"
+    public static let memorySent = "记忆已开启。最近的任务和偏好仅保存在本机的 ~/.freefly 中，每次请求会附上一份简短摘要。"
     /// Memory with a model on this Mac: nothing leaves it.
-    public static let memoryLocal = "记忆已开启。最近的任务和偏好保存在本机的 ~/.freefall 中。"
+    public static let memoryLocal = "记忆已开启。最近的任务和偏好保存在本机的 ~/.freefly 中。"
 
     /// The first-run screen for the current setup. The Live model's company
     /// is named only while Live is on: with Live off nothing goes to it, so

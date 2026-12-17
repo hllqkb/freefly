@@ -1,0 +1,54 @@
+Freefly (自由飞)
+
+Freefly is based on two MIT-licensed open-source projects:
+
+1. Freefall
+   https://github.com/walidboulanouar/freefall
+   Copyright (c) 2026 Freefall contributors
+   The computer-use agent (macOS app and Python brain) is derived from
+   Freefall 0.3.0. Its MIT notice is kept unchanged in the LICENSE file.
+
+2. VoiceBridge
+   https://github.com/diegoyleowu/VoiceBridge
+   Copyright (c) 2026 diegoyleowu
+   The phone remote-control part is derived from VoiceBridge. Its MIT
+   notice is kept unchanged in docs/licenses/VoiceBridge-LICENSE.txt.
+
+   VoiceBridge-CC (a modified VoiceBridge)
+   https://github.com/hllqkb/VoiceBridge-CC
+   Copyright (c) 2026 hllqkb (VoiceBridge-CC modifications)
+   The "type on the computer" mode of the phone page (text diff and key
+   replay, sessions, clipboard restore, the page's send queue) is ported
+   from VoiceBridge-CC under the same MIT notice.
+
+Both notices must stay with any copy or substantial portion of Freefly.
+
+Work ported from open Freefall pull requests
+
+Freefly also carries changes that their authors proposed to Freefall as pull
+requests (github.com/walidboulanouar/freefall/pull/<number>), under the same
+MIT license. The public history of this repository is squashed, so the
+authors are named here:
+
+  #723   @LuisBrel        scheduled routines, brain side
+  #749   @LuisBrel        scheduled routines, app side (routine store,
+                          schedule sender and timer, awake reporting)
+  #791   @priteshvirat24  claude-cli planner provider
+  #1506  @Jackzigen       Live: match element names in Chinese and other
+                          non-ASCII scripts
+  #1539  @hakarrr         an action the app never acknowledged is unknown,
+                          not failed
+  #1584  @JYYYYYT         no step_done check for a written answer-only turn
+  #1602  @matao-works     local HTTP proxy for the brain the app starts
+  #1616  @oatnayuy        local decider: tell Chinese requests from
+                          everyday speech
+  #1625  @JYYYYYT         ignore the talk-shortcut modifier release, log
+                          nack stop reasons
+  #1650  @HelloTianxu     name the specific reason a task stopped
+  #1652  @Yuzu482         redact URLs that follow CJK text with no space
+  #1723  @giampaolocasolla  report no screen change after paging keys
+                          and scroll
+
+
+Freefly is an independent project and is not affiliated with or endorsed by
+the Freefall or VoiceBridge authors.

@@ -105,7 +105,7 @@ public final class Executor {
     static func clickStack(_ info: [[String: Any]], target pid: pid_t, own: pid_t,
                            ownClickThrough: Set<Int>, ownTakingClicks: [CGRect]) -> [StackedWindow] {
         var out = ownTakingClicks.map {
-            StackedWindow(x: Double($0.minX), y: Double($0.minY), w: Double($0.width), h: Double($0.height), isTarget: false, owner: "Freefall")
+            StackedWindow(x: Double($0.minX), y: Double($0.minY), w: Double($0.width), h: Double($0.height), isTarget: false, owner: "Freefly")
         }
         for w in info {
             guard let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
@@ -239,6 +239,28 @@ public final class Executor {
         return nil
     }
 
+    // MARK: - Blocked apps
+
+    /// The blocked app owning a pid, or nil. Replaceable in tests.
+    public var blockedApp: (pid_t?) -> String? = { BlockedApps.shared.blocked(pid: $0) }
+    public var blockedName: (String) -> Bool = { BlockedApps.shared.blocked(name: $0) }
+
+    /// The blocked app this line would reach, or nil: the app its events go
+    /// to (the target app, the window under its point, the app last acted
+    /// on) and, in Drive, the app in front, which takes the keys. Only lines
+    /// that press, type or scroll: a release always goes through, so a held
+    /// key or button can be let go.
+    func blockedTarget(_ cmd: Command, planned: [OSEvent], cursor: CGPoint?) -> String? {
+        guard mode == .drive || mode == .background else { return nil }
+        let acts = planned.contains { [.keyDown, .unicode, .mouseDown, .scroll].contains($0.kind) }
+        guard acts || cmd.isMutating else { return nil }
+        if case .release = cmd { return nil }
+        if case .releaseMouse = cmd { return nil }
+        if let name = blockedApp(targetPID(at: cursor)) { return name }
+        if mode == .drive, targetApp == nil, let name = blockedApp(Apps.frontmost?.processIdentifier) { return name }
+        return nil
+    }
+
     // MARK: - Execute
 
     /// Marks the time this executor acts, so nothing it posts can approve
@@ -284,6 +306,10 @@ public final class Executor {
         }
         if cmd.isShow {  // points and ink: the overlay draws them, in every mode
             return ExecOutcome(ok: true, via: "overlay", postedAt: clock.now(), cursor: cursor)
+        }
+        // A blocked app (禁碰应用) takes no input, whatever the brain decided.
+        if let name = blockedTarget(cmd, planned: planned, cursor: cursor) {
+            return ExecOutcome(ok: false, error: Guardrails.refusal(name), via: "none", planned: planned, cursor: cursor)
         }
         switch mode {
         case .guide:
@@ -758,6 +784,7 @@ public final class Executor {
         func fail(_ why: String) -> ExecOutcome { ExecOutcome(ok: false, error: why, via: "none") }
         // execute() refuses this first in Guide; kept here too so no path opens an app.
         if mode == .guide { return fail(Self.guideRefusal) }
+        if blockedName(name) { return fail(Guardrails.refusal(name)) }
         let target: OpenTarget
         do {
             if let url = try OpenTarget.linkURL(name) {
@@ -875,6 +902,7 @@ public final class Executor {
         if mode == .guide && !cmd.isGuideSafe { return fail(Self.guideRefusal) }
         guard let name = targetApp, let pid = Apps.find(name)?.processIdentifier else { return fail("no_target_app") }
         guard expected.pid == pid, node.pid == pid else { return fail("off_target_element") }
+        if mode != .dryRun, cmd.isMutating, let blocked = blockedApp(pid) { return fail(Guardrails.refusal(blocked)) }
         let now = ElementReader.snapshot(node)
         if let why = ElementCheck.changed(expected, now) { return fail("stale_target", why) }
         guard let now else { return fail("stale_target", "element gone") }

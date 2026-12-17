@@ -38,8 +38,8 @@ import Testing
 
 @MainActor
 func onboardingState() -> AppState {
-    KeychainStore.service = "ai.freefall.onboarding-tests"  // never the real keys
-    let suite = "ai.freefall.app.onboarding-tests"
+    KeychainStore.service = "ai.freefly.onboarding-tests"  // never the real keys
+    let suite = "ai.freefly.app.onboarding-tests"
     let store = UserDefaults(suiteName: suite)!  // never the real settings
     store.removePersistentDomain(forName: suite)
     let s = AppState(store: store)
@@ -77,18 +77,18 @@ func spoken(_ step: OnboardingStep, _ state: AppState) async -> [OBAccessibility
 
 /// What each screen must give VoiceOver, controls and text.
 let expectedLabels: [OnboardingStep: [String]] = [
-    .agent: ["第 1 步，共 3 步：智能助手", "选择智能助手", "先试试看：scroll down", "本机已登录", "使用 ChatGPT", "重新检查",
+    .agent: ["第 1 步，共 3 步：智能助手", "选择智能助手", "先试试看：向下滚动", "本机已登录", "使用 ChatGPT", "重新检查",
              "手动配置", "先看看？试用演示模型", "跳过", "继续"],
-    .share: ["第 1 步，共 3 步：智能助手，了解要发送的数据", "哪些数据会发给谁", "Freefall 运行时会将屏幕",
+    .share: ["第 1 步，共 3 步：智能助手，了解要发送的数据", "哪些数据会发给谁", "Freefly 运行时会将屏幕",
              "共享范围：整个屏幕", "共享范围：隐私模式：单个 App", "返回", "我已了解"],
-    .permissions: ["第 2 步，共 3 步：权限", "允许 Freefall 查看屏幕、听取语音和执行操作", "\(ControlPermission.name())：", "屏幕录制：",
+    .permissions: ["第 2 步，共 3 步：权限", "允许 Freefly 查看屏幕、听取语音和执行操作", "\(ControlPermission.name())：", "屏幕录制：",
                    "麦克风：", "返回", "继续"],
-    .voice: ["第 3 步，共 3 步：语音", "和 Freefall 说话", "即可说话", "语音转文字", "下载 Parakeet v3",
+    .voice: ["第 3 步，共 3 步：语音", "和 Freefly 说话", "即可说话", "语音转文字", "下载 Parakeet v3",
              "云端语音识别", "同时朗读回答", "朗读声音：在这台 Mac 上", "朗读声音：OpenAI",
              "试听回答", "跳过", "继续"],
     .practice: ["三个步骤均已完成。你也可以继续练习。", "试一试", "看演示", "练习：", "在自己的屏幕上", "模式：后台",
-                "模式：指引", "连按两次 Escape 即可停止所有操作", "会先询问你", "可在任意 App 中打开 Freefall",
-                "登录时打开 Freefall", "记住我最近的任务", "返回", "完成"],
+                "模式：指引", "连按两次 Escape 即可停止所有操作", "会先询问你", "可在任意 App 中打开 Freefly",
+                "登录时打开 Freefly", "记住我最近的任务", "返回", "完成"],
 ]
 
 @MainActor

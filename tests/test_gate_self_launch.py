@@ -74,12 +74,12 @@ CONFIRM = [
 ]
 
 ALLOW = [
-    "Freefall is a Mac app",
+    "Freefly is a Mac app",
     "freefall doctor",
     "freefall --version",
     "freefall://ask?text=hi",
     "npm run dev --live",
-    "open Freefall.app",
+    "open Freefly.app",
     "the runway is clear",
 ]
 
@@ -123,7 +123,7 @@ def test_ordinary_text_mentioning_freefall_is_not_flagged(monkeypatch, text):
     "text",
     [
         '& "D:\\tools\\freefall\\bin\\freefall.exe" run --live --yes-live --text hi',
-        '& "D:\\Program Files\\Freefall\\freefall.exe" run --live --yes-live --text hi',
+        '& "D:\\Program Files\\Freefly\\freefall.exe" run --live --yes-live --text hi',
     ],
 )
 def test_the_windows_path_form_is_refused_on_a_windows_client(monkeypatch, text):

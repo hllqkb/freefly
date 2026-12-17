@@ -16,7 +16,7 @@ import Testing
     @Test func onboardingNamesTheExactPullCommand() {
         let empty = BrainLaunch.localPullHint(model: "")
         #expect(empty.contains("在终端运行一次 ollama pull qwen3-vl:4b-instruct（需下载 3.3 GB）"))
-        #expect(empty.contains("Freefall 不会自动下载模型。"))
+        #expect(empty.contains("Freefly 不会自动下载模型。"))
         #expect(BrainLaunch.localPullHint(model: "qwen3-vl:4b-instruct") == empty)
         let other = BrainLaunch.localPullHint(model: " llava:13b ")
         #expect(other.contains("在终端运行一次 ollama pull llava:13b。"))

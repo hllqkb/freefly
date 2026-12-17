@@ -14,6 +14,7 @@ APP="$ROOT/app"
 PY="${PYTHON:-python3}"
 FREEFALL_CLIENT="$APP/.build/debug/freefall-client"
 LOG="${E2E_LOG:-$ROOT/.scratch/e2e}"
+PORT="${E2E_PORT:-8798}"  # not the app's 8767, nor 8765 of a Freefall installed next to it
 mkdir -p "$LOG"
 cleanup() {
   [ -n "${CLIENTPID:-}" ] && kill "$CLIENTPID" 2>/dev/null || true
@@ -24,7 +25,7 @@ trap cleanup EXIT INT TERM
 
 echo "== brain: freefall serve --provider fake:scripted --decider local"
 PYTHONPATH="$ROOT/src" "$PY" -c 'import sys; from freefall.cli import main; sys.exit(main())' \
-  serve --port 8765 --provider fake:scripted --decider local >"$LOG/brain.log" 2>&1 &
+  serve --port "$PORT" --provider fake:scripted --decider local >"$LOG/brain.log" 2>&1 &
 BRAINPID=$!
 sleep 2
 
@@ -38,7 +39,7 @@ echo "   search-field at frame px $FIELD, search-button at $BUTTON"
 FRONT_BEFORE="$(osascript -e 'tell application "System Events" to get name of first process whose frontmost is true')"
 
 echo "== freefall-client connect --mode background --target-app FixtureApp --capture app (Private mode)"
-"$FREEFALL_CLIENT" connect --brain ws://127.0.0.1:8765 --mode background --target-app FixtureApp --capture app --confirm yes --once 40 \
+"$FREEFALL_CLIENT" connect --brain "ws://127.0.0.1:$PORT" --mode background --target-app FixtureApp --capture app --confirm yes --once 40 \
   >"$LOG/freefall-client.log" 2>&1 &
 CLIENTPID=$!
 sleep 4

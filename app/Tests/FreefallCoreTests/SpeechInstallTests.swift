@@ -74,4 +74,20 @@ private func ended(_ s: inout SpeechInstall) -> String? { s.ended() }
         #expect(LocalSpeechModel.named(LocalSpeechModel.defaultID)?.isDefault == true)
         #expect(LocalSpeechModel.all.filter(\.isDefault).count == 1)
     }
+
+    @Test func chineseGetsWhisperNotParakeet() {
+        #expect(LocalSpeechModel.recommendedID(language: "zh", preferred: ["en-US"], region: "US") == "whisper:turbo")
+        #expect(LocalSpeechModel.recommendedID(language: "", preferred: ["zh-Hans-CN", "en"], region: "US") == "whisper:turbo")
+        #expect(LocalSpeechModel.recommendedID(language: "ja", preferred: [], region: "US") == "whisper:turbo")
+        #expect(LocalSpeechModel.recommendedID(language: "en", preferred: ["zh-Hans-CN"], region: "US") == "parakeet:v3")
+        #expect(LocalSpeechModel.recommendedID(language: "", preferred: ["fr-FR"], region: "US") == "parakeet:v3")
+        #expect(LocalSpeechModel.recommendedID(language: "", preferred: [], region: "US") == "parakeet:v3")
+        // Detect: a Chinese-speaking region or any CJK preferred language is enough.
+        #expect(LocalSpeechModel.recommendedID(language: "", preferred: ["en-CN", "zh-Hans-CN"], region: "CN") == "whisper:turbo")
+        #expect(LocalSpeechModel.recommendedID(language: "", preferred: ["en-CN"], region: nil) == "whisper:turbo")
+        #expect(LocalSpeechModel.recommendedID(language: "", preferred: ["en-US"], region: "TW") == "whisper:turbo")
+        #expect(LocalSpeechModel.recommendedID(language: "", preferred: ["en-US", "ja-JP"], region: "US") == "whisper:turbo")
+        #expect(LocalSpeechModel.recommendedID(language: "", preferred: ["en-GB", "de-DE"], region: "GB") == "parakeet:v3")
+        #expect(LocalSpeechModel.named(LocalSpeechModel.whisperID) != nil)
+    }
 }

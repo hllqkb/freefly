@@ -54,7 +54,10 @@ def _stub(tmp_path, monkeypatch, lines=(), *, stderr="", code=0, sleep=0, save=N
 
 def _delta(text):
     return json.dumps(
-        {"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}}}
+        {
+            "type": "stream_event",
+            "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}},
+        }
     )
 
 

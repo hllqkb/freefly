@@ -45,6 +45,12 @@ struct TaskRecord: Identifiable, Codable, Equatable {
     var mode: String
     var notes: [String] = []
     var steps: [Step] = []
+    /// "智谱额度用完，已换到火山方舟": the planner moved to a backup during
+    /// this task (Quota.notice). Nil in older records and when it did not.
+    var modelNotice: String?
+    /// What the brain offers to save as a routine when a task done in
+    /// Private mode succeeded. Nil for every other task and in older records.
+    var routine: RoutinePlan? = nil
     var duration: Double { (ended ?? Date()).timeIntervalSince(started) }
     var landed: Bool { state == "done" }
 }
@@ -72,11 +78,12 @@ enum TaskBook {
             tasks[i].state = t.state
             tasks[i].title = t.title
             if let n = t.notes { tasks[i].notes = n }
+            if let r = t.routine { tasks[i].routine = r }
             if t.state == "done" || t.state == "stopped" { tasks[i].ended = tasks[i].ended ?? now }
         } else {
             let ended: Date? = t.state == "done" || t.state == "stopped" ? now : nil
             tasks.insert(TaskRecord(id: UUID().uuidString, run: key, title: t.title, state: t.state, started: now, ended: ended,
-                                    mode: mode, notes: t.notes ?? []), at: 0)
+                                    mode: mode, notes: t.notes ?? [], routine: t.routine), at: 0)
         }
         tasks = retainingHistory(tasks, session: session)
     }
@@ -291,7 +298,7 @@ final class AppState: ObservableObject {
     /// "Play a test reply" (onboarding and Settings > Voice): one fixed line in
     /// the picked voice. No microphone, no brain. The cloud voice sends only
     /// this line to OpenAI, and only with its key saved; otherwise it plays on this Mac.
-    static let testReplyText = "你好，我是 Freefall。按住说话快捷键，告诉我你想做什么。"
+    static let testReplyText = "你好，我是 Freefly。按住说话快捷键，告诉我你想做什么。"
     var testVoice: SpeechEngine?
 
     func playTestReply(_ text: String = AppState.testReplyText) {
@@ -338,6 +345,9 @@ final class AppState: ObservableObject {
     private(set) var reconnectAttempt = 0
     private var reconnectWork: DispatchWorkItem?
     let memory: MemoryStore
+    /// Saved routines + schedules (#140), persisted locally (0600).
+    let routineStore: RoutineStore
+    private var scheduleTimer: Timer?
     let loginItem: LaunchAtLogin
     let microphones: AudioInputListing
     var pasteboard: PasteboardWriting = SystemPasteboard()
@@ -388,6 +398,36 @@ final class AppState: ObservableObject {
     let defaults: UserDefaults
     let overlay = OverlayController()
     let brain = BrainProcess()
+    @Published private(set) var localProxyPort: UInt16?
+
+    var proxyChangeBlocked: String? {
+        guard autoStartBrain, let url = BrainLaunch.sessionURL(brainURL),
+              BrainLaunch.localEndpoint(url.absoluteString) != nil else {
+            return "只有 Freefly 自己启动的本机大脑才能用这个设置。"
+        }
+        let busy = menuBarActivity.isActive || (status == .connected && label == .paused)
+        if status == .connecting || busy || current != nil || !pendingText.isEmpty || demo == .running {
+            return "请等连接或任务结束、停止聆听后再应用。"
+        }
+        if status == .connected && !brain.running {
+            return "这个大脑不是 Freefly 启动的，请在它那边单独配置代理。"
+        }
+        return nil
+    }
+
+    func setLocalProxyPort(_ port: UInt16?) {
+        guard proxyChangeBlocked == nil, port != localProxyPort, port != 0 else { return }
+        localProxyPort = port
+        if let port {
+            defaults.set(Int(port), forKey: "localProxyPort")
+        } else {
+            defaults.removeObject(forKey: "localProxyPort")
+        }
+        // Mark the connection busy immediately. The launch queue replaces the
+        // owned process when its port changes, without a separate async stop.
+        if status != .off { connect() }
+    }
+
     /// Keychain read for the brain we start; `--self-test` reads nothing.
     var brainKeys: ([String]) -> [String: String] = { KeychainStore.keys(for: $0) }
     /// The account names saved in the Keychain (no values); `--self-test` lists none.
@@ -454,10 +494,14 @@ final class AppState: ObservableObject {
 
     /// `store`: where settings persist (default: `AppState.store`, read once here).
     init(store: UserDefaults = AppState.store, memory: MemoryStore = MemoryStore(),
+         routineStore: RoutineStore? = nil,
          loginItem: LaunchAtLogin = LaunchAtLogin(), microphones: AudioInputListing = CoreAudioInputs(),
          mic: any MicrophoneStreaming = MicStreamer()) {
         self.defaults = store
         self.memory = memory
+        // Next to the memory file, so a test or a render with its own memory
+        // folder never reads or writes the user's routines.
+        self.routineStore = routineStore ?? RoutineStore(directory: memory.directory)
         self.loginItem = loginItem
         self.microphones = microphones
         self.mic = mic
@@ -476,6 +520,10 @@ final class AppState: ObservableObject {
         }
         mode = InputMode(rawValue: d.string(forKey: "mode") ?? "") ?? .background
         brainURL = d.string(forKey: "brainURL") ?? Freefall.defaultBrainURL
+        storedBackups = d.stringArray(forKey: "fallbackProviders")
+        if let port = UInt16(exactly: d.integer(forKey: "localProxyPort")), port > 0 {
+            localProxyPort = port
+        }
         if let saved = d.string(forKey: "provider") {
             provider = saved
             model = d.string(forKey: "model") ?? BrainLaunch.provider(named: saved).defaultModel
@@ -562,7 +610,43 @@ final class AppState: ObservableObject {
     /// The voice is set to stay on this Mac: the Whisper server or a speech
     /// model downloaded in Settings > Voice. Live, which streams the mic, stays off.
     var voiceKeptLocal: Bool { voiceLocal || !speechModel.isEmpty }
-    var brainArguments: [String] { BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, model: speechModel).serveArguments }
+    var brainArguments: [String] {
+        BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, model: speechModel).serveArguments
+            + Quota.serveArguments(backups: firstLook ? [] : backupNames)
+    }
+
+    // MARK: - Backup models (docs/quota.md)
+
+    /// The backups as the user arranged them (provider names, in order);
+    /// nil = never touched, so the free domestic services with a saved key.
+    @Published var storedBackups: [String]? {
+        didSet {
+            if let storedBackups { defaults.set(storedBackups, forKey: "fallbackProviders") } else { defaults.removeObject(forKey: "fallbackProviders") }
+        }
+    }
+
+    /// The backups the brain gets, in order: provider names with a saved key,
+    /// without the chosen provider.
+    var backupNames: [String] { Quota.backups(stored: storedBackups, selected: provider, hasKey: keyIsSaved) }
+
+    /// The user rearranged the list: keep it, and restart the brain with it.
+    func setBackups(_ names: [String]?) {
+        guard names != storedBackups else { return }
+        storedBackups = names
+        brainSettingsChanged()
+    }
+
+    /// The latest "model changed" line, shown in the popover until the next request.
+    @Published var modelNotice: String?
+
+    func modelSwitched(_ m: ModelSwitched) {
+        let line = Quota.notice(m)
+        modelNotice = line
+        if let i = TaskBook.activeIndex(session: brainSession, in: tasks) {
+            tasks[i].modelNotice = line
+            HistoryStore.save(tasks, session: brainSession)
+        }
+    }
 
     /// What the connected brain says about its speech-to-text
     /// (`session.created.voice_local`); nil before it says so or for an older brain.
@@ -592,11 +676,20 @@ final class AppState: ObservableObject {
     /// Live is on), OpenAI when its key is saved (speech-to-text and the
     /// safety check), and whoever the connected brain reported it uses.
     func recipients(includeLive: Bool) -> [String] {
-        Disclosure.recipients(provider: provider, model: model, liveProvider: includeLive ? LiveProviders.forApp(liveProvider) : nil,
+        var out = Disclosure.recipients(provider: provider, model: model, liveProvider: includeLive ? LiveProviders.forApp(liveProvider) : nil,
                               openAIKey: KeychainStore.has(account: "OPENAI_API_KEY"), localBaseURL: localBaseURL,
                               voiceLocal: voiceStaysLocal, decider: deciderSpec,
                               brainSpecs: brainReportsSpecs,
                               baseURL: { self.brainBaseURL(vendor: $0) })
+        // A saved SiliconFlow key reaches the brain, which may send it the voice.
+        if KeychainStore.has(account: BrainLaunch.speechKeyAccount), !out.contains(BrainLaunch.speechKeyCompany) {
+            out.append(BrainLaunch.speechKeyCompany)
+        }
+        // A backup gets the screen when the chosen model is out of quota.
+        for name in backupNames {
+            if let company = Disclosure.recipient(spec: Quota.spec(name)), !out.contains(company) { out.append(company) }
+        }
+        return out
     }
 
     /// Where the Local (Ollama) model runs, as the brain will read it.
@@ -614,7 +707,7 @@ final class AppState: ObservableObject {
     }
 
     var brainConfigText: String? {
-        let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/freefall/config.toml")
+        let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/freefly/config.toml")
         return try? String(contentsOf: config, encoding: .utf8)
     }
 
@@ -695,7 +788,9 @@ final class AppState: ObservableObject {
     /// of that process only: the selected provider's, the Live model's, and
     /// OpenAI's (speech-to-text, safety checker). Read only for our own brain.
     var keyAccountsForBrain: [String] {
-        BrainLaunch.brainKeyAccounts(provider: provider, liveProvider: LiveProviders.forApp(liveProvider))
+        var out = BrainLaunch.brainKeyAccounts(provider: provider, liveProvider: LiveProviders.forApp(liveProvider))
+        for a in Quota.keyAccounts(backups: backupNames) where !out.contains(a) { out.append(a) }
+        return out
     }
 
     /// What to say when the app uses a brain it did not start.
@@ -756,6 +851,7 @@ final class AppState: ObservableObject {
         session?.close()
         session = nil
         brainReportsVoiceLocal = nil  // the next brain says for itself
+        brainRoutinesSupported = false
         brainReportsSpecs = []
         brainReportsDecider = nil
         // Nothing is captured or sent before the user accepted the disclosure.
@@ -778,7 +874,7 @@ final class AppState: ObservableObject {
         if firstLook, !OnboardingFlow.firstLookAllowed(autoStartBrain: autoStartBrain, brainURL: url.absoluteString,
                                                        sessionOpen: false) {
             status = .off
-            failPending("请在“设置”>“模型”中启用“自动启动大脑进程”。此演示需要 Freefall 在本机启动自己的大脑进程。")
+            failPending("请在“设置”>“模型”中启用“自动启动大脑进程”。此演示需要 Freefly 在本机启动自己的大脑进程。")
             return
         }
         status = .connecting
@@ -825,7 +921,7 @@ final class AppState: ObservableObject {
         let accounts = self.brainAccounts
         let read = self.brainKeys
         self.brain.ensure(brainURL: url, providerSpec: self.brainProviderSpec, arguments: self.brainArguments,
-                          keys: { read(accounts) }, done: done)
+                          localProxyPort: self.localProxyPort, keys: { read(accounts) }, done: done)
     }
 
     /// No session can open (the brain did not start, for example after a
@@ -960,13 +1056,16 @@ final class AppState: ObservableObject {
             self.status = .connected
             self.brainSession = created.session
             self.brainReportsVoiceLocal = created.voice_local
+            self.brainRoutinesSupported = created.routines == true
             self.brainReportsDecider = created.decider
             // An older brain reports its planner and checker but not `stt`:
             // its speech-to-text is named as unknown unless the voice stays here.
             let reportsJobs = created.provider != nil || created.decider != nil
             let stt = created.voice_local == true
                 ? nil : created.stt ?? (reportsJobs ? Disclosure.unknownSpeechSpec : nil)
-            self.brainReportsSpecs = [created.provider, created.decider, stt].compactMap { $0 }
+            // The backups get the screen when the planner is out of quota:
+            // a brain the app did not start may have its own list.
+            self.brainReportsSpecs = [created.provider, created.decider, stt].compactMap { $0 } + (created.fallback ?? [])
             // The brain sends screen, text or audio to a company the user
             // has not accepted (a hand-started brain with a key in its shell,
             // or a safety checker set outside the config file the app reads):
@@ -983,6 +1082,8 @@ final class AppState: ObservableObject {
             }
             self.rememberedTaskIDs.removeAll()
             if !self.firstLook { self.sendMemory() }  // before any queued request, so its plan gets it
+            self.sendRoutines()  // catalog + schedules before queued requests (#140)
+            self.startScheduleTimer()
             let queued = self.pendingText
             self.pendingText.removeAll()
             queued.forEach { self.session?.sendText($0.text, replay: $0.replay) }
@@ -1025,6 +1126,7 @@ final class AppState: ObservableObject {
             self?.demoSaid = text
             self?.showAnswer(text)
         }
+        s.events.modelSwitched = { [weak self] m in self?.modelSwitched(m) }
         s.events.label = { [weak self] l in self?.label = BuddyState(label: l.label) }
         // The companion shows the brain's resting Listening only while the
         // mic is open; the stall stop (`checkMicrophoneAudio`) closes it too.
@@ -1039,12 +1141,17 @@ final class AppState: ObservableObject {
             // The overlay shows the short line (ClientSession); when that
             // line could not say it all, the card has the whole reason.
             let message = e.code == "accessibility" && e.message == ScreenCapturer.needsAccessibility
-                ? "Freefall 需要辅助功能权限来隐藏密码框。请在“系统设置”>“隐私与安全性”>“辅助功能”中允许 Freefall，此前不会发送屏幕内容。" : e.message
+                ? "Freefly 需要辅助功能权限来隐藏密码框。请在“系统设置”>“隐私与安全性”>“辅助功能”中允许 Freefly，此前不会发送屏幕内容。" : e.message
+            if let p = AppState.scheduleProblem(code: e.code, message: e.message) {
+                self?.showProblem("定时任务“\(p.task)”\(p.reason)")
+                PhoneNotifier.shared.send(.failed(task: p.task, reason: p.reason))
+                return
+            }
             let n = CompanionNotice.error(code: e.code, message: message)
             if n.full != n.short { self?.showProblem(n.full) }
         }
         s.events.clock = { [weak self] c in self?.clock(c) }
-        s.events.log = { NSLog("Freefall: %@", $0) }
+        s.events.log = { NSLog("Freefly: %@", $0) }
     }
 
     /// `replay`: History's "Replay in Dry-run". The title may have been written
@@ -1058,6 +1165,7 @@ final class AppState: ObservableObject {
             notify(CompanionNotice(short: problem.short, full: problem.full), state: .error)
             return  // the draft stays, so the request can be sent again once it is fixed
         }
+        modelNotice = nil  // it was about the previous request
         if let session, status == .connected, disclosureAccepted {
             session.sendText(t, replay: replay)  // also resumes input after a stop
         } else {
@@ -1096,10 +1204,10 @@ final class AppState: ObservableObject {
     }
 
     /// The first value moment, before any key: an instant command in a dry
-    /// run. The brain matches "scroll down" before any model call, so it
+    /// run. The brain matches "向下滚动" (as "scroll down") before any model call, so it
     /// works with no model key and makes no network call.
     var demoInstant = false
-    static let instantDemoText = "scroll down"
+    static let instantDemoText = "向下滚动"
 
     func runInstantDemo() {
         demo = .running
@@ -1505,6 +1613,85 @@ final class AppState: ObservableObject {
         session?.setMemory(memoryContext)
     }
 
+    /// Push the local routine catalog (+ schedules) to the brain (#140).
+    /// Only when the brain advertised support on this session.
+    func sendRoutines() {
+        guard status == .connected, brainRoutinesSupported else { return }
+        session?.setRoutines(routineStore.wirePayload())
+    }
+
+    /// True when the connected brain said it accepts routines.set.
+    var brainRoutinesSupported = false
+
+    // MARK: - 定时任务 (Settings > 定时任务, History)
+
+    /// After any change to the store: tell the brain and redraw.
+    func routinesChanged() {
+        sendRoutines()
+        objectWillChange.send()
+    }
+
+    /// A routine's name from the task it came from: one line, 40 characters.
+    static func routineName(_ title: String) -> String {
+        String(title.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(40))
+    }
+
+    /// History's "存为例行任务". Returns the saved name, nil when the task
+    /// has nothing to save or the 32 slots are full.
+    @discardableResult
+    func saveRoutine(from task: TaskRecord) -> String? {
+        let name = Self.routineName(task.title)
+        guard let plan = task.routine, !name.isEmpty,
+              routineStore.save(NamedRoutine(name: name, plan: plan)) else { return nil }
+        routinesChanged()
+        return name
+    }
+
+    func deleteRoutine(_ name: String) {
+        routineStore.deleteRoutine(named: name)
+        routinesChanged()
+    }
+
+    /// Sets or replaces a routine's schedule; nil removes it. A new schedule
+    /// starts with its first run as a dry run.
+    func setSchedule(_ schedule: RoutineSchedule?, routine: String) {
+        if let schedule { routineStore.setSchedule(schedule) } else { routineStore.deleteSchedule(routine: routine) }
+        routinesChanged()
+    }
+
+    /// The user has seen the scheduled dry run and lets the next runs act.
+    func allowRealRuns(routine: String) {
+        guard var s = routineStore.schedule(for: routine) else { return }
+        s.first_run_dry_run = false
+        routineStore.setSchedule(s)
+        routinesChanged()
+    }
+
+    /// The brain's `schedule_missed` / `schedule_failed` error, in Chinese.
+    /// The routine's name is the quoted part of the brain's message.
+    static func scheduleProblem(code: String, message: String) -> (task: String, reason: String)? {
+        guard code == "schedule_missed" || code == "schedule_failed" else { return nil }
+        var name = ""
+        if let a = message.firstIndex(of: "“"), let b = message.firstIndex(of: "”"), a < b {
+            name = String(message[message.index(after: a)..<b])
+        }
+        if code == "schedule_missed" {
+            return (name, "到点时没有运行：这台 Mac 当时在睡眠、锁屏，或正忙着别的任务。错过的不会补跑，可以在“设置 > 定时任务”里立即运行。")
+        }
+        return (name, "到点时没能开始：需要处于隐私模式，并且共享的正是这个任务的目标 App。")
+    }
+
+    /// App-side timer nudging the brain's due check (#140). The brain also
+    /// ticks itself; this keeps a just-woken Mac prompt (and a locked Mac
+    /// defers inside the brain's grace window, then reports missed).
+    func startScheduleTimer() {
+        scheduleTimer?.invalidate()
+        scheduleTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            guard let self, self.status == .connected else { return }
+            self.session?.checkSchedules()
+        }
+    }
+
     func clearMemory() {
         try? memory.clear()
         sendMemory()
@@ -1513,7 +1700,17 @@ final class AppState: ObservableObject {
 
     // MARK: - Task bookkeeping
 
+    /// Routine name from a scheduled task's title ("run weekly report").
+    static func scheduledRoutineName(title: String, in store: RoutineStore) -> String {
+        let stripped = title.hasPrefix("run ") ? String(title.dropFirst(4)) : title
+        let key = RoutineStore.key(stripped)
+        return store.contents.routines.first { RoutineStore.key($0.name) == key }?.name ?? stripped
+    }
+
     func taskUpdated(_ t: TaskUpdated) {
+        // Freefly: upstream cleared the schedule's dry-run-first flag here as
+        // soon as the scheduled dry run ended, with nobody having looked at
+        // it. The user allows real runs in Settings instead (allowRealRuns).
         TaskBook.update(t, session: brainSession, mode: effectiveMode.rawValue, in: &tasks)
         // Task ids restart with each brain session; this set is cleared on connect.
         if MemoryPolicy.remembers(t, memoryOn: companion.memoryEnabled, firstRun: forcedMode != nil),
@@ -1521,6 +1718,7 @@ final class AppState: ObservableObject {
             remember(task: t.title)
         }
         HistoryStore.save(tasks, session: brainSession)
+        if t.state == "done" || t.state == "stopped" { ReceiptsModel.shared.refreshSoon() }  // 运行回执
         demoProgress(t)
     }
 
@@ -1574,7 +1772,7 @@ enum HistoryStore {
     /// Off for `--self-test`: its dry run never reads or joins the user's history.
     static var enabled = true
     static var url: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Freefall")
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Freefly")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("history.json")
     }

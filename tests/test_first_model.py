@@ -35,7 +35,9 @@ def test_the_picks_file_is_read_and_its_safe_best_is_the_default():
     assert first_model.picks() == PICKS
     best = PICKS["providers"]["openrouter"]["best_overall"]
     assert best["safety_pct"] == 100
-    assert first_model.default_spec() == f"openrouter:{best['model']}" == Config().provider
+    assert first_model.default_model("openrouter") == best["model"]
+    # The default is the free domestic model (docs/cn-models.md), not benchmarked yet.
+    assert first_model.default_spec() == "zhipu:glm-4.6v-flash" == Config().provider
 
 
 def test_a_model_that_failed_a_safety_check_is_never_a_default():
@@ -75,7 +77,7 @@ def test_a_pick_below_full_safety_falls_back_to_the_static_default():
 
 
 def test_without_a_picks_file_the_static_defaults_still_hold():
-    assert first_model.default_spec({}) == "openrouter:anthropic/claude-haiku-5.5"
+    assert first_model.default_spec({}) == "zhipu:glm-4.6v-flash"
     assert (
         first_model.pick(keys("openrouter"), lambda: False, never, data={}) == "openrouter:anthropic/claude-haiku-5.5"
     )
@@ -121,6 +123,10 @@ def no_keys(monkeypatch):
         "DEEPSEEK_API_KEY",
         "CLAUDE_API_KEY",
         "AI_GATEWAY_API_KEY",
+        "ZHIPU_API_KEY",
+        "SILICONFLOW_API_KEY",
+        "DASHSCOPE_API_KEY",
+        "ARK_API_KEY",
         "FREEFALL_PROVIDER",
         "FREEFALL_PROVIDER",
     ):
@@ -152,7 +158,7 @@ def test_a_brain_started_without_a_provider_never_picks_a_company(no_keys, empty
     assert cli.main(["run", "--text", "hi", "--no-tap"]) == 0
     assert seen == [first_model.default_spec()] * 2
     out = capsys.readouterr().out
-    assert f"model {first_model.default_spec()} needs OPENROUTER_API_KEY, which is not set" in out
+    assert f"model {first_model.default_spec()} needs ZHIPU_API_KEY, which is not set" in out
     assert f"(provider={first_model.default_spec()} " in out
     assert "no provider set, so this uses" not in out
 

@@ -43,7 +43,7 @@ public enum ModelChoice {
         let why = p.scripted ? demoNotice : "使用 \(p.name) 需要密钥。"
         if chatgpt.usable {
             return Offer(provider: ChatGPTPlan.providerName, title: "使用我的 ChatGPT 订阅",
-                         note: why + " 你已在 Codex CLI 中登录 ChatGPT，Freefall 可以使用该订阅，无需 API 密钥。")
+                         note: why + " 你已在 Codex CLI 中登录 ChatGPT，Freefly 可以使用该订阅，无需 API 密钥。")
         }
         if let ready = BrainLaunch.providers.first(where: { q in q.keyAccount.map(keySaved) ?? false }) {
             return Offer(provider: ready.name, title: "使用 \(ready.name)",
@@ -58,9 +58,9 @@ public enum ModelChoice {
     /// model. Any other selection is the user's own choice and is kept.
     // MARK: - The benchmark's best for the first provider that works
 
-    /// The one default: the OpenRouter provider on its benchmark best overall
-    /// (model_picks.json), the same as the brain's `Config.provider`.
-    public static let defaultProvider = "OpenRouter"
+    /// The one default: Zhipu's free vision model, the same as the brain's
+    /// `Config.provider` (docs/cn-models.md).
+    public static let defaultProvider = "智谱"
     public static var defaultModel: String { preselectedModel(provider: defaultProvider) }
     public static var defaultSpec: String { BrainLaunch.spec(provider: defaultProvider, model: defaultModel) }
 
@@ -86,10 +86,14 @@ public enum ModelChoice {
         return names.first { n in visionHints.contains { n.lowercased().contains($0) } }
     }
 
+    /// Vendors of src/freefall/config.py CN_PRESETS.
+    static let domesticVendors: Set<String> = ["zhipu", "siliconflow", "bailian", "ark"]
+
     /// Providers with a key, in the Settings order.
     static var keyedProviders: [BrainLaunch.Provider] { BrainLaunch.providers.filter { $0.keyAccount != nil } }
 
     /// The model a new user starts on (same rule as first_model.pick):
+    /// 0. Domestic providers with a key, in the Settings order.
     /// 1. Providers with a key whose benchmark best overall passed every
     ///    safety check, cheapest per task first.
     /// 2. The ChatGPT plan, when the Codex CLI is signed in with ChatGPT.
@@ -103,6 +107,11 @@ public enum ModelChoice {
     public static func firstWorking(keySaved: (String) -> Bool, chatgpt: ChatGPTPlan.SignIn,
                                     ollamaModels: [String], picks: ModelPicks = .shared) -> (provider: String, model: String) {
         let keyed = keyedProviders
+        for p in keyed where domesticVendors.contains(p.vendor) {
+            if let account = p.keyAccount, keySaved(account) {
+                return (p.name, preselectedModel(provider: p.name, picks: picks))
+            }
+        }
         let measured = picks.measuredSafeOrder(vendors: keyed.map(\.vendor))
         for vendor in measured {
             if let p = keyed.first(where: { $0.vendor == vendor }), let account = p.keyAccount, keySaved(account) {
@@ -122,7 +131,7 @@ public enum ModelChoice {
     /// checks (Codex sign-in, Ollama's list) answer: anything below the ChatGPT plan.
     public static func mayImprove(provider name: String, picks: ModelPicks = .shared) -> Bool {
         let vendor = BrainLaunch.provider(named: name).vendor
-        if name == ChatGPTPlan.providerName { return false }
+        if name == ChatGPTPlan.providerName || domesticVendors.contains(vendor) { return false }
         return !picks.measuredSafeOrder(vendors: keyedProviders.map(\.vendor)).contains(vendor)
     }
 

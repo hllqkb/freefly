@@ -88,6 +88,29 @@ def test_grammar_matches(text, kind, extra):
 
 
 @pytest.mark.parametrize(
+    "chinese, english",
+    [
+        ("向下滚动", "scroll down"),
+        ("往下滚。", "scroll down"),
+        ("向上滚动", "scroll up"),
+        ("下一个标签页", "next tab"),
+        ("放大", "zoom in"),
+        ("缩小", "zoom out"),
+        ("自由飞，向下滚动", "scroll down"),
+    ],
+)
+def test_chinese_examples_match_as_their_english_command(chinese, english):
+    assert instant.match(chinese, platform="macos") == instant.match(english, platform="macos")
+    assert instant.match(chinese, platform="macos") is not None
+
+
+def test_chinese_again_and_longer_chinese_requests():
+    assert instant.match("再来一次", last_scroll=(100.0, 0, 360), now=105.0).kind == "repeat"
+    assert instant.match("向下滚动到评论区") is None
+    assert instant.match("把这张图放大") is None
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "find the cheapest flight to Lisbon",

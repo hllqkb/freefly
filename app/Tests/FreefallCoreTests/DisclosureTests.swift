@@ -5,15 +5,15 @@ import Testing
 @Suite struct DisclosureTests {
     @Test func firstRunTextNamesTheProvider() {
         #expect(Disclosure.firstRun(recipients: ["OpenAI"])
-            == "Freefall 运行时会将屏幕、语音和当前 App 的文字发送给 OpenAI。")
+            == "Freefly 运行时会将屏幕、语音和当前 App 的文字发送给 OpenAI。")
         #expect(Disclosure.firstRun(recipients: ["OpenRouter", "Google", "OpenAI"])
-            == "Freefall 运行时会将屏幕、语音和当前 App 的文字发送给 OpenRouter、Google 和 OpenAI。")
+            == "Freefly 运行时会将屏幕、语音和当前 App 的文字发送给 OpenRouter、Google 和 OpenAI。")
         #expect(Disclosure.firstRun(recipients: []).contains("只在本机"))
     }
 
     @Test func voiceThatStaysOnTheMacIsNotListedAsSent() {
         #expect(Disclosure.firstRun(recipients: ["OpenAI"], voiceLocal: true)
-            == "Freefall 运行时会将屏幕和当前 App 的文字发送给 OpenAI。语音保留在本机。")
+            == "Freefly 运行时会将屏幕和当前 App 的文字发送给 OpenAI。语音保留在本机。")
         // Live is refused while voice stays local, so its company is not a recipient.
         #expect(Disclosure.recipients(provider: "Anthropic", liveProvider: "gemini-live:gemini-4-live", openAIKey: true, voiceLocal: true)
             == ["Anthropic", "OpenAI"])
@@ -47,20 +47,20 @@ import Testing
         // The setup-level first run passes it through.
         #expect(Disclosure.firstRun(provider: "Anthropic", model: nil, liveProvider: "gemini-live:x", liveOn: true,
                                     openAIKey: false, voiceLocal: true)
-            == "Freefall 运行时会将屏幕和当前 App 的文字发送给 Anthropic。语音保留在本机。")
+            == "Freefly 运行时会将屏幕和当前 App 的文字发送给 Anthropic。语音保留在本机。")
         #expect(Disclosure.firstRun(provider: "Anthropic", model: nil, liveProvider: "gemini-live:x", liveOn: true, openAIKey: false)
             .contains("发送给 Anthropic 和 Google"))
     }
 
     @Test func localVoiceAndMemoryBothShow() {
         let both = Disclosure.firstRun(recipients: ["OpenAI"], voiceLocal: true, memoryOn: true)
-        #expect(both == "Freefall 运行时会将屏幕和当前 App 的文字发送给 OpenAI。语音保留在本机。 "
+        #expect(both == "Freefly 运行时会将屏幕和当前 App 的文字发送给 OpenAI。语音保留在本机。 "
             + Disclosure.memorySent)
         #expect(!both.contains("语音和"))
         // The setup-level overload passes both through.
         #expect(Disclosure.firstRun(provider: "Anthropic", model: nil, liveProvider: "gemini-live:x", liveOn: true,
                                     openAIKey: false, voiceLocal: true, memoryOn: true)
-            == "Freefall 运行时会将屏幕和当前 App 的文字发送给 Anthropic。语音保留在本机。 "
+            == "Freefly 运行时会将屏幕和当前 App 的文字发送给 Anthropic。语音保留在本机。 "
             + Disclosure.memorySent)
     }
 
@@ -70,7 +70,7 @@ import Testing
         #expect(off == Disclosure.firstRun(recipients: ["OpenAI"]))  // unchanged when off
         #expect(!off.contains("记忆"))
         #expect(on == off + " " + Disclosure.memorySent)
-        #expect(on.contains("最近的任务和偏好") && on.contains("~/.freefall"))
+        #expect(on.contains("最近的任务和偏好") && on.contains("~/.freefly"))
         // A model on this Mac: memory stays there too.
         let local = Disclosure.firstRun(recipients: [], memoryOn: true)
         #expect(local.hasSuffix(Disclosure.memoryLocal))
@@ -100,7 +100,7 @@ import Testing
                                     liveOn: true, openAIKey: false).contains("发送给 Google。"))
         #expect(Disclosure.firstRun(provider: "OpenAI", model: "gpt-6-luna", liveProvider: "gemini-live:gemini-4-live",
                                     liveOn: false, openAIKey: true)
-            == "Freefall 运行时会将屏幕、语音和当前 App 的文字发送给 OpenAI。")
+            == "Freefly 运行时会将屏幕、语音和当前 App 的文字发送给 OpenAI。")
         #expect(Disclosure.firstRun(provider: "Anthropic", model: nil, liveProvider: "gemini-live:gemini-4-live",
                                     liveOn: true, openAIKey: false).contains("发送给 Anthropic 和 Google。"))
     }
@@ -112,7 +112,7 @@ import Testing
         #expect(Disclosure.recipients(provider: ChatGPTPlan.providerName, liveProvider: nil, openAIKey: false) == ["OpenAI"])
         let text = Disclosure.firstRun(provider: ChatGPTPlan.providerName, model: nil, liveProvider: "gemini-live:gemini-4-live",
                                        liveOn: false, openAIKey: false)
-        #expect(text == "Freefall 运行时会将屏幕、语音和当前 App 的文字发送给 OpenAI。")
+        #expect(text == "Freefly 运行时会将屏幕、语音和当前 App 的文字发送给 OpenAI。")
         #expect(Disclosure.menuBarTitle(capture: .screen, targetApp: nil,
                                         recipients: Disclosure.recipients(provider: ChatGPTPlan.providerName, liveProvider: nil,
                                                                           openAIKey: false)) == "屏幕 → OpenAI")
@@ -234,7 +234,7 @@ import Testing
         #expect(Disclosure.plannerName(provider: "OpenAI", model: "gpt-6-luna") == "OpenAI")
         #expect(Disclosure.plannerName(provider: "Local", model: "qwen/qwen2.5vl") == nil)  // stays on the Mac
         #expect(Disclosure.firstRun(recipients: ["OpenRouter (Google model)", "OpenAI"])
-            == "Freefall 运行时会将屏幕、语音和当前 App 的文字发送给 OpenRouter（Google 模型） 和 OpenAI。")
+            == "Freefly 运行时会将屏幕、语音和当前 App 的文字发送给 OpenRouter（Google 模型） 和 OpenAI。")
     }
 
     /// Idle: frames stay with the brain on this Mac until you ask.

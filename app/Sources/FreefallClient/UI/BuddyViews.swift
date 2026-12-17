@@ -173,7 +173,7 @@ public struct LabelPill: View {
         .floatingSurface(Capsule(), material: .ultraThinMaterial)
         .fixedSize()
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Freefall，\(text)")
+        .accessibilityLabel("Freefly，\(text)")
     }
 
     @ViewBuilder var labelText: some View {
@@ -241,7 +241,7 @@ public struct ConfirmPill: View {
         .floatingSurface(Capsule(), material: .ultraThinMaterial)
         .fixedSize()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Freefall 准备在 \(secs) 秒后执行：\(summary.lowercased())")
+        .accessibilityLabel("Freefly 准备在 \(secs) 秒后执行：\(summary.lowercased())")
         .accessibilityAction(named: "取消", onCancel)
         .accessibilityAction(named: "立即执行") { onApprove(.accessibility) }
     }

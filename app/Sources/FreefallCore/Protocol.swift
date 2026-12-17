@@ -21,6 +21,8 @@ public enum EventType {
     /// The user's local memory as short planner context ("" = none).
     public static let memorySet = "memory.set"
     public static let routinesSet = "routines.set"
+    /// Nudge the brain to run its due-schedule check now (#140).
+    public static let schedulesCheck = "schedules.check"
     /// Type an answer into the focused field (safety gate and mode apply).
     public static let answerInsert = "answer.insert"
     /// The user cleared, dismissed or paused drawings, or one moved (docs/draw.md).
@@ -41,6 +43,8 @@ public enum EventType {
     public static let taskUpdated = "task.updated"
     public static let clockReport = "clock.report"
     public static let error = "error"
+    /// The planner moved to a backup model (docs/quota.md).
+    public static let modelSwitched = "model.switched"
 }
 
 /// `{"type", "id", "session", "ts", "data"}`.
@@ -160,7 +164,7 @@ public struct LocalSpeechModel: Equatable, Sendable, Identifiable {
 
     public static let all: [LocalSpeechModel] = [
         .init(id: "parakeet:v3", name: "Parakeet v3", size: "670 MB",
-              note: "推荐。快速准确，支持 25 种欧洲语言。"),
+              note: "快速准确，支持 25 种欧洲语言，不支持中文。"),
         .init(id: "canary:180m-flash", name: "Canary 180M Flash", size: "580 MB",
               note: "速度最快，但较易漏词。支持英、法、德和西班牙语，默认使用 Mac 的语言。"),
         .init(id: "whisper:small", name: "Whisper Small", size: "250 MB",
@@ -428,17 +432,24 @@ public struct ClientState: Codable, Equatable, Sendable {
     public var frontmost_app: String?
     /// The bundle id of the app `frontmost_app` names, under the same rule.
     public var frontmost_bundle: String? = nil
+    /// The front window's title when that app is a browser or WeChat (the
+    /// blocked and draft-only lists name sites by it); nil otherwise.
+    public var frontmost_title: String? = nil
     public var pointer: Point
+    /// True only while the Mac is awake and the screen is unlocked (#140):
+    /// scheduled routines start only on a fresh true report.
+    public var awake: Bool?
     public var ax_focus: Focus?
     /// While the app holds every frame (a password field it cannot hide,
     /// or no Accessibility access): the reason, and since when (session clock).
     public var frames_held: String? = nil
     public var frames_held_since: Double? = nil
     public init(held: [String], frontmostApp: String?, pointerX: Double, pointerY: Double, axFocus: (role: String, title: String)? = nil,
-                focusContext: String? = nil, focusAfterCmd: String? = nil) {
+                focusContext: String? = nil, focusAfterCmd: String? = nil, awake: Bool? = nil) {
         self.held = held
         self.frontmost_app = frontmostApp
         self.pointer = Point(x: pointerX, y: pointerY)
+        self.awake = awake
         let context = focusContext.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
         self.ax_focus = axFocus.map { Focus(role: $0.role, title: $0.title, context: context, after_cmd: focusAfterCmd) }
     }
@@ -487,9 +498,24 @@ public struct SessionCreated: Codable, Equatable, Sendable {
     public var stt: String? = nil
     /// The brain's speech-to-text runs on this Mac (whisper-local). Absent from older brains.
     public var voice_local: Bool?
+    /// Backup planner specs, in the order they are tried. Absent from older brains.
+    public var fallback: [String]? = nil
     /// The brain's half of the owner proof (BrainLaunch.ownerProof), only
     /// to the app that started it. Absent from any other brain.
     public var owner_proof: String? = nil
+}
+
+/// `model.switched`: the task's planner moved from `from` to `to`.
+public struct ModelSwitched: Codable, Equatable, Sendable {
+    public var from: String
+    public var to: String
+    public var from_name: String?
+    public var to_name: String?
+    /// rate | quota | auth | cooldown
+    public var reason: String
+    public var text: String?
+    public var decider: String?
+    public var task_id: String?
 }
 
 public enum AgentLabel: String, Codable, CaseIterable, Sendable {
@@ -618,12 +644,44 @@ public struct RoutineStep: Codable, Equatable, Sendable {
     public var role: String?
     public var label: String?
     public var word: Int?
+
+    public init(action: String, role: String? = nil, label: String? = nil, word: Int? = nil) {
+        self.action = action
+        self.role = role
+        self.label = label
+        self.word = word
+    }
 }
 
 public struct RoutinePlan: Codable, Equatable, Sendable {
     public var request: String
     public var target: String
     public var steps: [RoutineStep]
+
+    public init(request: String, target: String, steps: [RoutineStep]) {
+        self.request = request
+        self.target = target
+        self.steps = steps
+    }
+}
+
+/// When a saved routine runs on its own (#140). Times are the Mac's local
+/// wall clock; days use Python weekday numbers (Monday 0 ... Sunday 6),
+/// matching the brain's `tasks/schedules.py`.
+public struct RoutineSchedule: Codable, Equatable, Sendable {
+    public var routine: String
+    public var time: String
+    public var days: [Int]
+    public var paused: Bool?
+    public var first_run_dry_run: Bool?
+
+    public init(routine: String, time: String, days: [Int], paused: Bool? = nil, firstRunDryRun: Bool? = nil) {
+        self.routine = routine
+        self.time = time
+        self.days = days
+        self.paused = paused
+        self.first_run_dry_run = firstRunDryRun
+    }
 }
 
 public struct NamedRoutine: Codable, Equatable, Sendable {
@@ -704,12 +762,12 @@ public struct ErrorEvent: Codable, Equatable, Sendable {
 
 public enum Freefall {
     public static let version = "0.3.0"
-    public static let clientName = "Freefall.app/0.3"
+    public static let clientName = "Freefly.app/0.3"
     /// Value put in kCGEventSourceUserData on every event Freefall posts, so the
     /// listen-only tap can tell agent input from user input. Same as the Python core.
     public static let eventTag: Int64 = 0x05C7_D1FE
-    public static let defaultBrainURL = "ws://127.0.0.1:8765/v1/session"
+    public static let defaultBrainURL = "ws://127.0.0.1:8767/v1/session"
     public static let capabilities = ["ax.query", "ax.elements", "live", "voice.out"]
     /// Instant commands that need no model or key (src/freefall/instant.py).
-    public static let instantExamples = ["scroll down", "next tab", "zoom in", "open Safari", "again"]
+    public static let instantExamples = ["向下滚动", "下一个标签页", "放大", "再来一次", "open Safari"]
 }

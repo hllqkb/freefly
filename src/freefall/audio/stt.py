@@ -6,6 +6,9 @@
   whisper-local[:<model>] a Whisper server on this Mac (whisper.cpp or faster-whisper),
                           loopback only: the audio never leaves the machine (README: Voice that stays on your Mac)
   openai-compatible:<model> a local or self-hosted server; the key is optional
+  zhipu:<model>, siliconflow:<model>, ...
+                          a domestic service's /audio/transcriptions (config.CN_PRESETS,
+                          docs/cn-models.md), e.g. siliconflow:FunAudioLLM/SenseVoiceSmall
   deepseek:asr            DeepSeek /v1/tools/asr (one model, up to 120 s per request;
                           only when DeepSeek is the model, see cli.serve_notes)
   parakeet:v3, canary:180m-flash, whisper:small, whisper:turbo
@@ -30,7 +33,7 @@ from typing import Protocol
 
 import httpx
 
-from ..config import Config, split_spec
+from ..config import CN_PRESETS, Config, split_spec
 from ..providers._http import _safe_error_text, client
 from .local_speech import LocalSpeechError, LocalTranscription, is_local
 
@@ -79,7 +82,13 @@ def language_name(code: str | None) -> str:
     return LANGUAGES.get(base, base)
 
 
-VENDOR_LABELS = {"openai": "OpenAI", "groq": "Groq", "deepseek": "DeepSeek", "gemini": "Gemini"}
+VENDOR_LABELS = {
+    "openai": "OpenAI",
+    "groq": "Groq",
+    "deepseek": "DeepSeek",
+    "gemini": "Gemini",
+    **{vendor: p.name for vendor, p in CN_PRESETS.items()},
+}
 
 
 class MissingSTTKey(RuntimeError):
@@ -121,7 +130,16 @@ KEYLESS_VENDORS = {"openai-compatible"}
 
 
 class OpenAITranscription:
-    def __init__(self, model: str, api_key: str | None, base_url: str, vendor: str = "openai", language: str = ""):
+    def __init__(
+        self,
+        model: str,
+        api_key: str | None,
+        base_url: str,
+        vendor: str = "openai",
+        language: str = "",
+        max_seconds: float = 0.0,
+    ):
+        self.max_seconds = max_seconds  # the service's cap per request, 0 = none
         self.model = model
         self.vendor = vendor
         self.name = f"{vendor}:{model}"
@@ -144,6 +162,9 @@ class OpenAITranscription:
     async def transcribe(self, pcm: bytes, rate: int) -> str:
         if self.key_missing:
             raise MissingSTTKey(self.name)
+        # Checked before upload, as for DeepSeek below.
+        if self.max_seconds and (seconds := pcm_seconds(pcm, rate)) > self.max_seconds:
+            raise AudioTooLong(VENDOR_LABELS.get(self.vendor, self.vendor), seconds, self.max_seconds)
         t0 = time.perf_counter()
         data = self.form()
         self.last_request = data
@@ -427,6 +448,11 @@ def make_stt(spec: str, config: Config) -> STT:
         return LocalWhisper(model, config.base_url_unchecked(LOCAL_VENDOR), language)
     if vendor in {"openai", "groq", "openai-compatible"}:
         return OpenAITranscription(model, config.api_key(vendor), config.base_url(vendor), vendor, language)
+    if vendor in CN_PRESETS:
+        preset = CN_PRESETS[vendor]
+        model = model or preset.stt
+        cap = preset.stt_max_s if model == preset.stt else 0.0
+        return OpenAITranscription(model, config.api_key(vendor), config.base_url(vendor), vendor, language, cap)
     if vendor == "deepseek":
         return DeepSeekTranscription(config.api_key("deepseek"), config.base_url("deepseek"))
     if is_local(spec):

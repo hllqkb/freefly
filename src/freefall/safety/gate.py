@@ -77,6 +77,8 @@ from ..decide.base import Answer, Decider, MalformedDecision
 from ..decide.local import BACKS_OUT, LocalDecider, normalize, readings, risky
 from ..platforms import resolve_platform
 from ..types import Frame
+from . import guardrails
+from .guardrails import AppRef, Guardrails
 from .terminal import ask_line
 
 # Running a script straight from the network, however it is spelled:
@@ -510,7 +512,7 @@ LINE_BREAKS = frozenset("\n\r\x03\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
 # The same set inside a regex character class.
 _BREAKS = "".join(re.escape(ch) for ch in sorted(LINE_BREAKS))
 
-# Typing a command that starts another Freefall agent (public #63: under
+# Typing a command that starts another Freefly agent (public #63: under
 # --live the model retyped a `freefall run --live --yes-live ...` it saw on
 # screen into a terminal and pressed Return, at risk 0). Such a command asks;
 # one that also turns the new agent's checks off is refused. Versions before
@@ -522,9 +524,9 @@ _FREEFALL_AGENT = re.compile(
     rf"""(?:\A|(?<=[\s;&|(`'"{_BREAKS}]))
         (?:
             (?:[\w.~:%$-]*[\\/])*(?:python[\d.]*|py)(?:\.exe)?['"]?(?:\s+-[\w.]+)*
-            \s+-m\s+(?:freefall|freefall)(?:\.cli)?
+            \s+-m\s+(?:freefall|freefly)(?:\.cli)?
           | (?:(?:uvx|pipx\s+run|uv\s+(?:tool\s+)?run)\s+)?
-            (?:['"][^'"{_BREAKS}]*[\\/]|(?:[\w.~:%$-]*[\\/])*)(?:freefall|freefall)(?:-client)?(?:\.exe)?['"]?
+            (?:['"][^'"{_BREAKS}]*[\\/]|(?:[\w.~:%$-]*[\\/])*)(?:freefall|freefly)(?:-client)?(?:\.exe)?['"]?
         )
         \s+(?:run|serve|connect|mcp)\b""",
     re.I | re.X,
@@ -1585,6 +1587,11 @@ class Verdict:
     decision_ms: float | None = None
     backend: str = ""
     fast: bool = False  # allowed by the fast path, without a decider call
+    # Set by safety/guardrails.py: "blocked" (a blocked app), "draft" (a send
+    # in a draft-only app) or "draft_ask" (asks even with confirmations off),
+    # and the list entry that matched.
+    guard: str = ""
+    guard_rule: object | None = None
 
 
 def normalized_score(a: Answer, levels: int) -> float | None:
@@ -1630,8 +1637,16 @@ class SafetyGate:
         confirmations: bool = True,
         platform: str | None = None,
         fast_path: bool = True,
+        guard: Guardrails | None = None,
     ):
         self.fast_path = fast_path
+        # Blocked and draft-only apps (safety/guardrails.py); None: no lists.
+        self.guard = guard
+        # An `open "X"` that ran, with the apps reported then: X counts as
+        # the app in front until the report changes (guard_refs).
+        self._guard_opened: tuple[str, tuple[AppRef, ...]] | None = None
+        # What each assessed line lands on, for the check again in command order.
+        self._guard_seen: dict[str, tuple] = {}
         # The client's OS (session.create); None: the brain's own OS.
         self.platform = resolve_platform(platform)
         self.decider = decider
@@ -1739,13 +1754,13 @@ class SafetyGate:
             return Verdict("deny", "dangerous shell text")
         agent = starts_freefall_agent(text)
         if agent == "deny":
-            return Verdict("deny", "starts another Freefall agent with its checks off")
+            return Verdict("deny", "starts another Freefly agent with its checks off")
         # After the agent deny: "sc stop WinDefend && freefall run
         # --yes-live x" is refused, not asked.
         if self.platform == "windows" and windows_asks(text):
             return Verdict("confirm", DEFENDER_REASON)
         if agent == "confirm":
-            return Verdict("confirm", "starts another Freefall agent")
+            return Verdict("confirm", "starts another Freefly agent")
         # A $'...' anywhere whose escape spells a letter or digit, as in
         # $'\x73'udo, asks, whatever the quoting around it. It catches what
         # the readings above may miss when escape codes spell the command;
@@ -1924,7 +1939,59 @@ class SafetyGate:
             score = max(score, decided)
         return score, ms, backend
 
+    def reported_apps(self) -> Sequence[AppRef]:
+        """The apps input may go to now, as the caller knows them (the app in
+        front, a session's target app). Nothing here; the server's gate reads
+        the client's reports, the CLI sets `app_source`."""
+        source = getattr(self, "app_source", None)
+        try:
+            return tuple(source()) if source is not None else ()
+        except Exception:
+            return ()
+
+    def guard_refs(self, app: str | None = None) -> list[AppRef]:
+        """Every app a line may land in, for the blocked and draft-only
+        lists: the reported ones, the bundle id the brain passed, and an app
+        an `open` line just brought forward that no report shows yet."""
+        reported = tuple(r for r in self.reported_apps() if r.known())
+        refs = list(reported)
+        if app:
+            refs.append(AppRef(bundle=app))
+        if self._guard_opened is not None:
+            name, then = self._guard_opened
+            if then == reported:
+                refs += [AppRef(name=name), AppRef(bundle=name)]
+            else:
+                self._guard_opened = None
+        return refs
+
     async def assess(
+        self,
+        cmd: Command,
+        frame: Frame | None = None,
+        context: str = "",
+        under: str = "",
+        targets: Sequence[dict] = (),
+        held: Iterable[str] = (),
+        allow_fast: bool = True,
+        app: str | None = None,
+    ) -> Verdict:
+        """`_assess`, inside the blocked and draft-only lists
+        (safety/guardrails.py): a blocked app or a known send in a draft-only
+        app is denied before any rule or decider call."""
+        if self.guard is None:
+            return await self._assess(cmd, frame, context, under, targets, held, allow_fast, app)
+        refs = self.guard_refs(app)
+        if len(self._guard_seen) > 256:
+            self._guard_seen.clear()
+        self._guard_seen[cmd.raw] = (tuple(targets), under, app)
+        v = guardrails.pre_check(self, cmd, refs, held, targets, under)
+        if v is not None:
+            return v
+        v = await self._assess(cmd, frame, context, under, targets, held, allow_fast, app)
+        return guardrails.post_check(self, cmd, v, refs)
+
+    async def _assess(
         self,
         cmd: Command,
         frame: Frame | None = None,
@@ -2004,6 +2071,13 @@ class SafetyGate:
         # cmd+delete` even when both were assessed at once (public #332).
         # Holding a key does not ask by itself. With confirmations off,
         # only quit and close shortcuts ask; deny rules still hold.
+        if self.guard is not None and v.action != "deny":
+            # Assessed before the lines ahead of it ran: `open "WeChat"` may
+            # have brought a draft-only or blocked app forward since.
+            targets, under, app = self._guard_seen.get(cmd.raw, ((), "", None))
+            listed = guardrails.pre_check(self, cmd, self.guard_refs(app), (), targets, under)
+            if listed is not None:
+                return listed
         if v.action == "allow":
             again = self.rule_check(cmd)
             if again is not None and again.action != "allow":
@@ -2019,6 +2093,8 @@ class SafetyGate:
                 "confirm", "a key or mouse button is held (fast path withdrawn)", None, v.decision_ms, v.backend
             )
         if v.action == "confirm" and not self.confirmations:
+            if v.guard == guardrails.DRAFT_ASK:
+                return v  # a draft-only app: what may send always asks
             closes = self.closes(cmd)
             if closes:
                 # Quit and close shortcuts ask even with confirmations off.
@@ -2095,6 +2171,11 @@ class SafetyGate:
             else:
                 v.action, v.reason = "deny", v.reason + " (not confirmed)"
         if v.action != "deny":
+            if cmd.verb == "open" and self.guard is not None:
+                self._guard_opened = (
+                    str(cmd.args.get("text") or ""),
+                    tuple(r for r in self.reported_apps() if r.known()),
+                )
             if cmd.verb == "hold":
                 self.held.add(cmd.args["key"])
             elif cmd.verb == "release":

@@ -65,10 +65,10 @@ public enum InputReadiness {
     static let settings = "“系统设置”>“隐私与安全性”"
 
     public static func screenRecording() -> Problem {
-        Problem(id: "screen-recording", short: "请允许 Freefall 录制屏幕",
-                full: "Freefall 无法查看屏幕：尚未为 Freefall 开启屏幕录制。请打开\(settings)>"
-                    + "“屏幕与系统录音”，为 Freefall 本身开启权限（仅授权终端无效），然后退出并重新打开 Freefall。"
-                    + "如果权限已经开启，请点按减号移除 Freefall，再点按加号添加当前使用的 Freefall。")
+        Problem(id: "screen-recording", short: "请允许 Freefly 录制屏幕",
+                full: "Freefly 无法查看屏幕：尚未为 Freefly 开启屏幕录制。请打开\(settings)>"
+                    + "“屏幕与系统录音”，为 Freefly 本身开启权限（仅授权终端无效），然后退出并重新打开 Freefly。"
+                    + "如果权限已经开启，请点按减号移除 Freefly，再点按加号添加当前使用的 Freefly。")
     }
 
     /// Settings note for a switch that is on in System Settings but does not
@@ -79,18 +79,18 @@ public enum InputReadiness {
         if !p.screenRecordingWorks { off.append("屏幕录制") }
         if !p.accessibility { off.append(controlName) }
         guard !off.isEmpty else { return nil }
-        return "已经在系统设置中为 Freefall 开启了权限？更新或重新构建后，macOS 可能仍保留旧版本的授权记录。"
-            + "请在“\(off.joined(separator: "”和“"))”中选中 Freefall，点按减号将其移除，"
-            + "再点按加号添加当前使用的 Freefall，然后退出并重新打开 Freefall。"
+        return "已经在系统设置中为 Freefly 开启了权限？更新或重新构建后，macOS 可能仍保留旧版本的授权记录。"
+            + "请在“\(off.joined(separator: "”和“"))”中选中 Freefly，点按减号将其移除，"
+            + "再点按加号添加当前使用的 Freefly，然后退出并重新打开 Freefly。"
     }
 
     public static func accessibility(controlName: String = ControlPermission.name()) -> Problem {
         Problem(id: "accessibility",
-                short: controlName == "辅助功能" ? "请允许 Freefall 使用辅助功能" : "请在保护覆盖设置中允许 Freefall",
-                full: "Freefall 无法读取或操作其他 App：尚未为 Freefall 开启“\(controlName)”，因此不会发送屏幕内容，"
-                    + "也不会点按或输入。请打开\(settings)>“\(controlName)”，为 Freefall 本身开启权限（仅授权终端无效）。"
-                    + "如果权限已经开启，请关闭后重新开启，或点按减号移除 Freefall，"
-                    + "再点按加号添加当前使用的 Freefall。")
+                short: controlName == "辅助功能" ? "请允许 Freefly 使用辅助功能" : "请在保护覆盖设置中允许 Freefly",
+                full: "Freefly 无法读取或操作其他 App：尚未为 Freefly 开启“\(controlName)”，因此不会发送屏幕内容，"
+                    + "也不会点按或输入。请打开\(settings)>“\(controlName)”，为 Freefly 本身开启权限（仅授权终端无效）。"
+                    + "如果权限已经开启，请关闭后重新开启，或点按减号移除 Freefly，"
+                    + "再点按加号添加当前使用的 Freefly。")
     }
 
     public static func microphone(_ state: Microphone) -> Problem? {
@@ -98,12 +98,12 @@ public enum InputReadiness {
         case .allowed, .notAsked:
             return nil  // not asked yet: starting the mic asks macOS
         case .denied:
-            return Problem(id: "microphone", short: "请允许 Freefall 使用麦克风",
-                           full: "Freefall 听不到你的声音：尚未为 Freefall 开启麦克风权限。请打开\(settings)>"
-                               + "“麦克风”，为 Freefall 开启权限，也可以直接输入请求。")
+            return Problem(id: "microphone", short: "请允许 Freefly 使用麦克风",
+                           full: "Freefly 听不到你的声音：尚未为 Freefly 开启麦克风权限。请打开\(settings)>"
+                               + "“麦克风”，为 Freefly 开启权限，也可以直接输入请求。")
         case .restricted:
             return Problem(id: "microphone", short: "本机限制使用麦克风",
-                           full: "Freefall 听不到你的声音：这台 Mac 的描述文件或“屏幕使用时间”"
+                           full: "Freefly 听不到你的声音：这台 Mac 的描述文件或“屏幕使用时间”"
                                + "限制了麦克风使用。请直接输入请求。")
         }
     }
@@ -175,7 +175,7 @@ public enum InputReadiness {
     }
 
     public static func statusURL(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
-        home.appendingPathComponent("Library/Application Support/Freefall/readiness.json")
+        home.appendingPathComponent("Library/Application Support/Freefly/readiness.json")
     }
 
     /// Writes the status, readable by this user only. Never throws: a status

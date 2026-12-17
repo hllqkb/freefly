@@ -18,6 +18,7 @@ import json
 
 import pytest
 
+from freefall.safety import guardrails
 from freefall.brain.loop import Brain, BrainConfig, keeps_app
 from freefall.server.dispatch import SessionBrain
 from freefall.commands import parse_line
@@ -54,6 +55,9 @@ async def replay(monkeypatch, elements, script, *, task, decider, risk=None, sta
         monkeypatch.setenv("FREEFALL_FAKE_ANSWERS", json.dumps({"risk": risk, "step_done": step_done}))
     planner = FakeProvider(script=script)
     monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
+    # The gate's own Return rules: without the draft-only list, which denies
+    # Return in Slack before they ask (tests/test_guardrails.py covers it).
+    monkeypatch.setattr("freefall.server.session.guardrails.load", lambda *_: guardrails.Guardrails.none())
     ran, asked = [], []
     as_brain_host(monkeypatch, "macos")
     async with client(decider=decider, platform="macos") as (ws, s):
