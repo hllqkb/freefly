@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>Tell your Mac what to do and it moves the mouse and keyboard for you.</b><br>
-  A free, open source voice and screen assistant for macOS, Chinese-first.
+  An open source voice and screen assistant for macOS: no account, any model you choose, Chinese-first UI.
 </p>
 
 <p align="center">
@@ -22,7 +22,13 @@
 
 Freefly (自由飞) watches your screen, listens to you, and clicks and types for you. Say "search the browser for tomorrow's weather in Shanghai" and it finds the browser, opens it and types the query.
 
-The idea is the same as OpenAI's Skydive. The differences: it is free and open source, the interface is Simplified Chinese, it defaults to Chinese model providers, and you can drive it from a phone by scanning a QR code.
+Products like this already exist: OpenAI's Skydive and ByteDance's Doubao desktop app both operate your computer for you, and Doubao also has a phone remote and a free tier. What Freefly does differently:
+
+- **Open source**: MIT, all the code is here, and you can change it.
+- **No account**: the app itself has no sign-up or login.
+- **Any model you choose**: you pick the provider, or run a local model so screenshots never leave your Mac.
+- **Remote stays on your own network**: the phone talks to the Mac directly over your LAN, with no cloud in between. (planned)
+- **Sensitive actions are confirmed by default**: it asks before sending, deleting, paying or entering a password.
 
 > In development, no release yet. Anything marked **planned** has not landed; everything else exists today.
 
@@ -30,14 +36,14 @@ The idea is the same as OpenAI's Skydive. The differences: it is free and open s
 
 <table>
   <tr>
-    <td width="33%" valign="top"><h3>Free and open</h3>MIT licensed, all the code is in this repo. The app costs nothing and has no telemetry.</td>
-    <td width="33%" valign="top"><h3>Chinese UI</h3>Menus, settings, permission guide and errors are in Simplified Chinese.</td>
-    <td width="33%" valign="top"><h3>Free Chinese model</h3>A free Chinese model by default, with steps to get its key. <b>Planned</b></td>
+    <td width="33%" valign="top"><h3>Open source</h3>MIT licensed, all the code is in this repo. The app costs nothing and has no telemetry.</td>
+    <td width="33%" valign="top"><h3>No account</h3>No sign-up or login for the app. A hosted model needs only that provider's key; a local model needs nothing.</td>
+    <td width="33%" valign="top"><h3>Any model</h3>DeepSeek, OpenAI, Gemini and others, or a local model through Ollama. A free Chinese default: <b>planned</b></td>
   </tr>
   <tr>
-    <td valign="top"><h3>Phone remote</h3>Scan a QR code and use a web page in the phone browser. No app to install. <b>Planned</b></td>
-    <td valign="top"><h3>Stops at once</h3>Press Esc twice within one second and everything stops.</td>
-    <td valign="top"><h3>Asks first</h3>Before sending, deleting, paying or entering a password, it asks by default.</td>
+    <td valign="top"><h3>Remote on your LAN</h3>Scan a QR code and use a web page in the phone browser. No app, no cloud. <b>Planned</b></td>
+    <td valign="top"><h3>Asks first</h3>It asks by default before sending, deleting, paying or entering a password. Esc twice stops everything.</td>
+    <td valign="top"><h3>Chinese UI</h3>Menus, settings, permission guide and errors are in Simplified Chinese.</td>
   </tr>
 </table>
 
@@ -103,20 +109,21 @@ It stays on your local network: no cloud, no account, and a random pairing code 
 
 As of 2026-12-17. "Not verified" means we found no clear statement; "planned" means not finished.
 
-| | Freefly | OpenAI Skydive | UI-TARS-desktop | Freefall |
-|---|---|---|---|---|
-| Price | **Free** | Needs ChatGPT Pro or Business Premium | App is free, models cost extra | App is free, models cost extra |
-| Open source | **Yes, MIT** | No | Yes, Apache-2.0; repo archived | Yes, MIT |
-| Platforms | macOS 14+, Apple silicon | macOS 26+ | macOS, Windows | macOS; Windows and Linux in preview |
-| Chinese UI | **Yes** | Not verified | Not verified | No |
-| Default model | Free Chinese model (planned) | OpenAI's own | UI-TARS and Doubao vision models | Your choice; defaults are non-Chinese providers |
-| Voice plus screen | Yes | Yes, live video | Not verified | Yes |
-| Phone remote | QR code, no app (planned) | Not mentioned by OpenAI | No; its hosted remote operator ended on 2025-08-20 | No |
-| Confirm before send, delete, pay | On by default | Yes, before sending and permanent deletion | Not verified | On by default |
+|  | Freefly | OpenAI Skydive | Doubao desktop (豆包电脑版) | UI-TARS-desktop | Freefall |
+|---|---|---|---|---|---|
+| Open source | **Yes, MIT** | No | No | Yes, Apache-2.0; repo archived | Yes, MIT |
+| Price | Free | Needs ChatGPT Pro or Business Premium | Has a free tier, plus paid plans | App is free, models cost extra | App is free, models cost extra |
+| Account | **None for the app itself** | ChatGPT account and subscription | Doubao account (not verified hands-on) | Not verified | None |
+| Model | **Your choice, including local models**; free Chinese default (planned) | OpenAI's own | Doubao's own | UI-TARS and Doubao vision models | Your choice, including local models |
+| Platforms | macOS 14+, Apple silicon | macOS 26+ | Windows, macOS; whether the Mac version controls the whole desktop is not verified | macOS, Windows | macOS; Windows and Linux in preview |
+| Chinese UI | Yes | Not verified | Yes | Not verified | No |
+| Voice plus screen | Yes | Yes, live video | Sees and operates the screen; voice commands not verified | Not verified | Yes |
+| Phone remote | QR code, no app, **stays on your own LAN** (planned) | Not mentioned by OpenAI | Yes, start tasks and get progress from the phone; whether it goes through their cloud is not verified | No; its hosted remote operator ended on 2025-08-20 | No |
+| Confirm before send, delete, pay | **On by default** | Yes, before sending and permanent deletion | Can pause and take over; step-by-step confirmation not verified | Not verified | On by default |
 
-To be straight about it: Skydive streams live video to OpenAI's own models, and we have not benchmarked Freefly against it for speed or success rate. How well Freefly works depends a lot on the model you pick.
+To be straight about it: Doubao desktop is also free to start, in Chinese, and has a phone remote. Skydive streams live video to OpenAI's own models. We have not benchmarked Freefly against either for speed or success rate, and how well Freefly works depends a lot on the model you pick.
 
-<sub>Sources: Skydive from OpenAI's <a href="https://openai.com/index/meet-skydive/">announcement</a> (2026-12-14) and <a href="https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac">help page</a>; UI-TARS-desktop from its <a href="https://github.com/bytedance/UI-TARS-desktop">repo</a> and <a href="https://github.com/bytedance/UI-TARS-desktop/blob/main/docs/quick-start.md">quick start</a>; Freefall from its <a href="https://github.com/walidboulanouar/freefall">repo</a>.</sub>
+<sub>Sources: Doubao desktop from <a href="https://news.qq.com/rain/a/20260818A07QIB00">Tencent News</a> (2026-08-18) and <a href="https://www.163.com/dy/article/L5RA1MNN055284JB.html">Beijing News</a> (2026-09-02), its free tier and paid plans from a <a href="https://post.smzdm.com/p/axkzmdg4/">user write-up</a> (2026-09-22, secondary); Skydive from OpenAI's <a href="https://openai.com/index/meet-skydive/">announcement</a> (2026-12-14) and <a href="https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac">help page</a>; UI-TARS-desktop from its <a href="https://github.com/bytedance/UI-TARS-desktop">repo</a> and <a href="https://github.com/bytedance/UI-TARS-desktop/blob/main/docs/quick-start.md">quick start</a>; Freefall from its <a href="https://github.com/walidboulanouar/freefall">repo</a>.</sub>
 
 ## FAQ
 
@@ -139,9 +146,9 @@ Press Esc twice within one second and everything stops. Before sending a message
 </details>
 
 <details>
-<summary><b>How does it compare with Skydive in practice?</b></summary>
+<summary><b>Doubao desktop and Skydive already do this. Why Freefly?</b></summary>
 <br>
-We have not measured it, so we will not claim anything. Skydive streams live video to OpenAI's own models. Freefly depends a lot on the model you pick; it makes mistakes and sometimes misses the target.
+They are finished products: install, sign in, done. That is easier than Freefly. Freefly is for people who care about these things: reading and changing the code, not signing up for an account, deciding which provider sees their screenshots or using a local model, and keeping the phone remote inside their own LAN. We have not benchmarked it against them, so no claims there: Freefly depends a lot on the model you pick, makes mistakes and sometimes misses the target.
 </details>
 
 <details>

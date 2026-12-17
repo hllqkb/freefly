@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>对 Mac 说一句话，它自己动鼠标键盘把事办了。</b><br>
-  免费、开源、中文界面的 macOS 语音加屏幕助手。
+  开源的 macOS 语音加屏幕助手：不用账号，模型自己选，中文界面。
 </p>
 
 <p align="center">
@@ -22,7 +22,13 @@
 
 自由飞（Freefly）看着你的屏幕，听你说话，替你点击和打字。比如说一句「在浏览器里搜一下上海明天的天气」，它自己找到浏览器、点开、把字打进去。
 
-思路和 OpenAI 的 Skydive 一样。区别是它免费开源，界面是简体中文，默认走国产模型，还能用手机扫码遥控。
+同类产品已经有了：OpenAI 的 Skydive、豆包电脑版都能替你操作电脑，豆包还能手机遥控、有免费版。自由飞和它们不一样的地方是这几条：
+
+- **开源**：MIT，代码都在这里，能自己改。
+- **不用账号**：软件本身不用注册登录。
+- **模型自己选**：接哪家由你定，也可以用本机模型，截图不出电脑。
+- **遥控只走自己的网络**：手机和 Mac 在同一个局域网里直连，不经过云端。（计划中）
+- **敏感动作默认先确认**：发送、删除、付款、输入密码之前先问你。
 
 > 还在开发中，没有发布版本。标了 **计划中** 的功能还没合入，其余的现在就有。
 
@@ -30,14 +36,14 @@
 
 <table>
   <tr>
-    <td width="33%" valign="top"><h3>免费开源</h3>MIT 许可证，代码全在这个仓库里。软件本身不收钱，没有遥测。</td>
-    <td width="33%" valign="top"><h3>中文界面</h3>菜单、设置、权限引导、报错都是简体中文。</td>
-    <td width="33%" valign="top"><h3>国产免费模型</h3>默认用国产免费模型，引导里带申请 key 的步骤。<b>计划中</b></td>
+    <td width="33%" valign="top"><h3>开源</h3>MIT 许可证，代码全在这个仓库里。软件本身不收钱，没有遥测。</td>
+    <td width="33%" valign="top"><h3>不用账号</h3>软件本身不用注册登录。用云端模型只需要那一家的 key，用本机模型什么都不用。</td>
+    <td width="33%" valign="top"><h3>模型自己选</h3>DeepSeek、OpenAI、Gemini 等都能接，也能用 Ollama 跑本机模型。默认带一个国产免费模型：<b>计划中</b></td>
   </tr>
   <tr>
-    <td valign="top"><h3>手机扫码遥控</h3>手机扫二维码，在浏览器里打开网页就能用，不用装 App。<b>计划中</b></td>
-    <td valign="top"><h3>随时能停</h3>1 秒内连按两下 Esc，所有动作立刻停。</td>
-    <td valign="top"><h3>要紧的事先问</h3>发送、删除、付款、输入密码之前，默认先弹确认。</td>
+    <td valign="top"><h3>遥控只走自己的网络</h3>手机扫码，在浏览器里打开网页就能用，不装 App，不经过云端。<b>计划中</b></td>
+    <td valign="top"><h3>要紧的事先问</h3>发送、删除、付款、输入密码之前默认先弹确认。1 秒内连按两下 Esc 全部停。</td>
+    <td valign="top"><h3>中文界面</h3>菜单、设置、权限引导、报错都是简体中文。</td>
   </tr>
 </table>
 
@@ -103,20 +109,21 @@ open app/build/Freefly.app
 
 信息截至 2026-12-17。「未核」是我们没查到确切说法，「计划中」是还没做完。
 
-| | 自由飞 Freefly | OpenAI Skydive | UI-TARS-desktop | Freefall |
-|---|---|---|---|---|
-| 价格 | **免费** | 要 ChatGPT Pro 或 Business Premium | 软件免费，模型另算 | 软件免费，模型另算 |
-| 开源 | **是，MIT** | 否 | 是，Apache-2.0；仓库已归档 | 是，MIT |
-| 平台 | macOS 14 以上，Apple 芯片 | macOS 26 以上 | macOS、Windows | macOS；Windows、Linux 预览 |
-| 中文界面 | **是** | 未核 | 未核 | 否 |
-| 默认模型 | 国产免费模型（计划中） | OpenAI 自家 | UI-TARS、豆包视觉模型 | 自选，默认海外模型 |
-| 语音加屏幕 | 是 | 是，实时视频流 | 未核 | 是 |
-| 手机遥控 | 扫码，不装 App（计划中） | 官方没提 | 没有；云端远程操作 2025-08-20 已停 | 没有 |
-| 发送、删除、付款前确认 | 默认开 | 有，发消息和永久删除前 | 未核 | 默认开 |
+|  | 自由飞 Freefly | OpenAI Skydive | 豆包电脑版 | UI-TARS-desktop | Freefall |
+|---|---|---|---|---|---|
+| 开源 | **是，MIT** | 否 | 否 | 是，Apache-2.0；仓库已归档 | 是，MIT |
+| 价格 | 免费 | 要 ChatGPT Pro 或 Business Premium | 有免费版，另有付费专业版 | 软件免费，模型另算 | 软件免费，模型另算 |
+| 账号 | **软件本身不用注册** | 要 ChatGPT 账号和订阅 | 要豆包账号（未上手核） | 未核 | 不用 |
+| 模型 | **自己选，可以用本机模型**；默认国产免费模型（计划中） | OpenAI 自家 | 豆包自家 | UI-TARS、豆包视觉模型 | 自己选，可以用本机模型 |
+| 平台 | macOS 14 以上，Apple 芯片 | macOS 26 以上 | Windows、macOS；Mac 版是否能操作整个桌面未核 | macOS、Windows | macOS；Windows、Linux 预览 |
+| 中文界面 | 是 | 未核 | 是 | 未核 | 否 |
+| 语音加屏幕 | 是 | 是，实时视频流 | 能看屏幕操作；语音下指令未核 | 未核 | 是 |
+| 手机遥控 | 扫码，不装 App，**只走你自己的局域网**（计划中） | 官方没提 | 有，手机端远程下任务、收进度；是否经云端未核 | 没有；云端远程操作 2025-08-20 已停 | 没有 |
+| 发送、删除、付款前确认 | **默认开** | 有，发消息和永久删除前 | 可以暂停和接管；逐步确认未核 | 未核 | 默认开 |
 
-照实说：Skydive 用的是实时视频流和 OpenAI 自家模型，我们没有和它做过速度、成功率的对比测试。自由飞好不好用，很大程度取决于你选的模型。
+照实说：免费、中文、手机遥控这几样，豆包电脑版也有。Skydive 用的是实时视频流和 OpenAI 自家模型。我们没有和它们做过速度、成功率的对比测试，自由飞好不好用，很大程度取决于你选的模型。
 
-<sub>来源：Skydive 看 <a href="https://openai.com/index/meet-skydive/">官方公告</a>（2026-12-14）和 <a href="https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac">官方帮助页</a>；UI-TARS-desktop 看 <a href="https://github.com/bytedance/UI-TARS-desktop">仓库</a> 和 <a href="https://github.com/bytedance/UI-TARS-desktop/blob/main/docs/quick-start.md">快速上手</a>；Freefall 看 <a href="https://github.com/walidboulanouar/freefall">仓库</a>。</sub>
+<sub>来源：豆包电脑版看 <a href="https://news.qq.com/rain/a/20260818A07QIB00">腾讯新闻</a>（2026-08-18）、<a href="https://www.163.com/dy/article/L5RA1MNN055284JB.html">新京报</a>（2026-09-02），免费版和付费档来自 <a href="https://post.smzdm.com/p/axkzmdg4/">什么值得买</a>（2026-09-22，二手来源）；Skydive 看 <a href="https://openai.com/index/meet-skydive/">官方公告</a>（2026-12-14）和 <a href="https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac">官方帮助页</a>；UI-TARS-desktop 看 <a href="https://github.com/bytedance/UI-TARS-desktop">仓库</a> 和 <a href="https://github.com/bytedance/UI-TARS-desktop/blob/main/docs/quick-start.md">快速上手</a>；Freefall 看 <a href="https://github.com/walidboulanouar/freefall">仓库</a>。</sub>
 
 ## 常见问题
 
@@ -139,9 +146,9 @@ open app/build/Freefly.app
 </details>
 
 <details>
-<summary><b>和 Skydive 比效果怎么样？</b></summary>
+<summary><b>豆包电脑版、Skydive 都能做，为什么还要自由飞？</b></summary>
 <br>
-没测过，不乱说。Skydive 用实时视频流和 OpenAI 自家模型；自由飞的效果很大程度取决于你选的模型，会出错，有时候点不准。
+它们是成品，装上登录就能用，这一点比自由飞省事。自由飞适合在意这几件事的人：想看代码、想自己改；不想注册账号；想自己决定截图发给哪家模型，或者干脆用本机模型；想让手机遥控只在自己的局域网里走。效果上没做过对比测试，不乱说：自由飞很大程度取决于你选的模型，会出错，有时候点不准。
 </details>
 
 <details>

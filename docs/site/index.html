@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Freefly 自由飞：说一句，Mac 自己去办</title>
-<meta name="description" content="免费、开源、中文界面的 macOS 语音加屏幕助手。它看屏幕、听你说话、替你点击和打字。">
+<meta name="description" content="开源的 macOS 语音加屏幕助手：不用账号，模型自己选，中文界面。它看屏幕、听你说话、替你点击和打字。">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E6FFF'/%3E%3Cpath d='M6 17 26 6l-7 20-3-8z' fill='white'/%3E%3C/svg%3E">
 <style>
@@ -95,7 +95,7 @@ ol li::before{content:"0" counter(s);position:absolute;left:0;top:16px;font:600 
 .fine{font-size:14px;color:var(--mute);margin-top:16px}
 
 .tbl{overflow-x:auto;border:1.5px solid var(--ink);background:var(--paper)}
-table{border-collapse:collapse;width:100%;min-width:780px;font-size:15px;line-height:1.55}
+table{border-collapse:collapse;width:100%;min-width:980px;font-size:15px;line-height:1.55}
 th,td{padding:14px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--rule)}
 thead th{font:600 13px/1.3 var(--mono);letter-spacing:.04em;border-bottom:1.5px solid var(--ink)}
 tbody th{font-weight:600;white-space:nowrap;color:var(--mute)}
@@ -151,12 +151,12 @@ footer p{margin:0 0 10px;max-width:46em}
 
 <div class="hero">
   <div>
-    <p class="kicker rise">开源 · 免费 · 中文界面</p>
+    <p class="kicker rise">开源 · 不用账号 · 模型自己选</p>
     <h1 class="rise"><span>说一句，</span><span class="b">Mac 自己</span><span>去办。</span></h1>
-    <p class="lead rise">Freefly 自由飞看着你的屏幕，听你说话，<b>替你点击和打字</b>。思路和 OpenAI 的 Skydive 一样，只是不用订阅，界面是简体中文。</p>
+    <p class="lead rise">Freefly 自由飞看着你的屏幕，听你说话，<b>替你点击和打字</b>。同类产品有 Skydive 和豆包电脑版。自由飞是开源的，不用账号，截图发给哪家模型由你定。</p>
     <div class="cta rise">
       <a class="btn go" href="#install">从源码安装</a>
-      <a class="btn alt" href="#compare">和 Skydive 比一比</a>
+      <a class="btn alt" href="#compare">和同类比一比</a>
     </div>
     <p class="status rise">还在开发中，没有发布版本。页面上标了 <span class="tag">计划中</span> 的功能还没合入。</p>
   </div>
@@ -176,12 +176,13 @@ footer p{margin:0 0 10px;max-width:46em}
 </div>
 
 <section>
-  <div class="head"><span class="no">01 / 特点</span><h2>四件事</h2></div>
+  <div class="head"><span class="no">01 / 特点</span><h2>五件事</h2></div>
   <div class="rows">
-    <div class="row"><span class="k">FREE</span><h3>免费，开源</h3><p>MIT 许可证，代码全在 GitHub。软件本身不收钱，也没有遥测。</p></div>
+    <div class="row"><span class="k">OPEN</span><h3>开源</h3><p>MIT 许可证，代码全在 GitHub，能自己改。软件本身不收钱，也没有遥测。</p></div>
+    <div class="row"><span class="k">NO LOGIN</span><h3>不用账号</h3><p>软件本身不用注册登录。用云端模型只需要那一家的 key，用本机模型什么都不用。</p></div>
+    <div class="row"><span class="k">MODEL</span><h3>模型自己选</h3><p>能接 DeepSeek、OpenAI、Anthropic、Gemini、OpenRouter，也能用 Ollama 跑本机模型，截图不出电脑。默认带一个国产免费模型 <span class="tag">计划中</span></p></div>
+    <div class="row"><span class="k">PHONE</span><h3>遥控只走自己的网络 <span class="tag">计划中</span></h3><p>手机扫二维码，在浏览器里打开一个网页就能用，不装 App，手机和 Mac 在局域网里直连，不经过云端。</p></div>
     <div class="row"><span class="k">中文</span><h3>界面是简体中文</h3><p>菜单、设置、权限引导、报错都是中文。说话快捷键如果和切换输入法撞了，会自动换一个。</p></div>
-    <div class="row"><span class="k">MODEL</span><h3>默认国产免费模型 <span class="tag">计划中</span></h3><p>打开就能选一个免费的国产模型，引导里带申请 key 的步骤。现在已经能接 DeepSeek、OpenAI、Anthropic、Gemini、OpenRouter 和本机 Ollama。</p></div>
-    <div class="row"><span class="k">PHONE</span><h3>手机扫码遥控 <span class="tag">计划中</span></h3><p>手机扫二维码，在浏览器里打开一个网页就能用，不用装 App。</p></div>
   </div>
 </section>
 
@@ -204,20 +205,21 @@ footer p{margin:0 0 10px;max-width:46em}
 <section id="compare">
   <div class="head"><span class="no">03 / 对比</span><h2>和同类比一比</h2><p>信息截至 2026-12-17。「未核」是我们没查到确切说法。</p></div>
   <div class="tbl"><table>
-    <thead><tr><th></th><th class="me">Freefly 自由飞</th><th>OpenAI Skydive</th><th>UI-TARS-desktop</th><th>Freefall</th></tr></thead>
+    <thead><tr><th></th><th class="me">自由飞 Freefly</th><th>OpenAI Skydive</th><th>豆包电脑版</th><th>UI-TARS-desktop</th><th>Freefall</th></tr></thead>
     <tbody>
-    <tr><th>价格</th><td class="me">免费</td><td>要 ChatGPT Pro 或 Business Premium</td><td>软件免费，模型另算</td><td>软件免费，模型另算</td></tr>
-    <tr><th>开源</th><td class="me">是，MIT</td><td>否</td><td>是，Apache-2.0；仓库已归档</td><td>是，MIT</td></tr>
-    <tr><th>平台</th><td class="me">macOS 14 以上，Apple 芯片</td><td>macOS 26 以上</td><td>macOS、Windows</td><td>macOS；Windows、Linux 预览</td></tr>
-    <tr><th>中文界面</th><td class="me">是</td><td>未核</td><td>未核</td><td>否</td></tr>
-    <tr><th>默认模型</th><td class="me">国产免费模型（计划中）</td><td>OpenAI 自家</td><td>UI-TARS、豆包视觉模型</td><td>自选，默认海外模型</td></tr>
-    <tr><th>语音加屏幕</th><td class="me">是</td><td>是，实时视频流</td><td>未核</td><td>是</td></tr>
-    <tr><th>手机遥控</th><td class="me">扫码，不装 App（计划中）</td><td>官方没提</td><td>没有；云端远程操作 2025-08-20 已停</td><td>没有</td></tr>
-    <tr><th>发送、删除、付款前确认</th><td class="me">默认开</td><td>有，发消息和永久删除前</td><td>未核</td><td>默认开</td></tr>
+    <tr><th>开源</th><td class="me">是，MIT</td><td>否</td><td>否</td><td>是，Apache-2.0；仓库已归档</td><td>是，MIT</td></tr>
+    <tr><th>价格</th><td class="me">免费</td><td>要 ChatGPT Pro 或 Business Premium</td><td>有免费版，另有付费专业版</td><td>软件免费，模型另算</td><td>软件免费，模型另算</td></tr>
+    <tr><th>账号</th><td class="me">软件本身不用注册</td><td>要 ChatGPT 账号和订阅</td><td>要豆包账号（未上手核）</td><td>未核</td><td>不用</td></tr>
+    <tr><th>模型</th><td class="me">自己选，可以用本机模型；默认国产免费模型（计划中）</td><td>OpenAI 自家</td><td>豆包自家</td><td>UI-TARS、豆包视觉模型</td><td>自己选，可以用本机模型</td></tr>
+    <tr><th>平台</th><td class="me">macOS 14 以上，Apple 芯片</td><td>macOS 26 以上</td><td>Windows、macOS；Mac 版是否能操作整个桌面未核</td><td>macOS、Windows</td><td>macOS；Windows、Linux 预览</td></tr>
+    <tr><th>中文界面</th><td class="me">是</td><td>未核</td><td>是</td><td>未核</td><td>否</td></tr>
+    <tr><th>语音加屏幕</th><td class="me">是</td><td>是，实时视频流</td><td>能看屏幕操作；语音下指令未核</td><td>未核</td><td>是</td></tr>
+    <tr><th>手机遥控</th><td class="me">扫码，不装 App，只走你自己的局域网（计划中）</td><td>官方没提</td><td>有，手机端远程下任务、收进度；是否经云端未核</td><td>没有；云端远程操作 2025-08-20 已停</td><td>没有</td></tr>
+    <tr><th>发送、删除、付款前确认</th><td class="me">默认开</td><td>有，发消息和永久删除前</td><td>可以暂停和接管；逐步确认未核</td><td>未核</td><td>默认开</td></tr>
     </tbody>
   </table></div>
-  <p class="fine">照实说：Skydive 用的是实时视频流和 OpenAI 自家模型，我们没有和它做过速度、成功率的对比测试。Freefly 好不好用，很大程度取决于你选的模型。</p>
-  <p class="fine">来源：Skydive 的<a href="https://openai.com/index/meet-skydive/">官方公告</a>（2026-12-14）和<a href="https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac">帮助页</a>；UI-TARS-desktop 的<a href="https://github.com/bytedance/UI-TARS-desktop">仓库</a>和<a href="https://github.com/bytedance/UI-TARS-desktop/blob/main/docs/quick-start.md">快速上手</a>；Freefall 的<a href="https://github.com/walidboulanouar/freefall">仓库</a>。</p>
+  <p class="fine">照实说：免费、中文、手机遥控这几样，豆包电脑版也有。Skydive 用的是实时视频流和 OpenAI 自家模型。我们没有和它们做过速度、成功率的对比测试，自由飞好不好用，很大程度取决于你选的模型。</p>
+  <p class="fine">来源：豆包电脑版的<a href="https://news.qq.com/rain/a/20260818A07QIB00">腾讯新闻</a>（2026-08-18）、<a href="https://www.163.com/dy/article/L5RA1MNN055284JB.html">新京报</a>（2026-09-02），免费版和付费档来自 <a href="https://post.smzdm.com/p/axkzmdg4/">什么值得买</a>（2026-09-22，二手来源）。Skydive 的<a href="https://openai.com/index/meet-skydive/">官方公告</a>（2026-12-14）和<a href="https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac">帮助页</a>；UI-TARS-desktop 的<a href="https://github.com/bytedance/UI-TARS-desktop">仓库</a>和<a href="https://github.com/bytedance/UI-TARS-desktop/blob/main/docs/quick-start.md">快速上手</a>；Freefall 的<a href="https://github.com/walidboulanouar/freefall">仓库</a>。</p>
 </section>
 
 <section>
